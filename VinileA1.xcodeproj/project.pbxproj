@@ -1,0 +1,476 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D42D33057AD548D2AF5B9001 /* Assets.xcassets */; };
+		3DCAF8459C90F0311A3FF50A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D56CEF59E315D1EC877EE8A8 /* Foundation.framework */; };
+		42C12258E2A80BE66EB6349E /* BancoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30B1BF903E1E4ECA9A5354E /* BancoTests.swift */; };
+		496489E6CE1D277738D07B11 /* VinileA1App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB1C96C9398478556C0645A /* VinileA1App.swift */; };
+		56B74466DAEBEF2B9BF47901 /* Catalogo.json in Resources */ = {isa = PBXBuildFile; fileRef = CD553D9AEB7A8BF88DD48227 /* Catalogo.json */; };
+		7821445CAB95705027F30FCF /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D56CEF59E315D1EC877EE8A8 /* Foundation.framework */; };
+		8D4C9C6F94BF2A3440E4D7DA /* Banco.usdz in Resources */ = {isa = PBXBuildFile; fileRef = FFB0EEBBF9040699DED86A63 /* Banco.usdz */; };
+		A5B8028FC20E5290C24F4D94 /* Covers in Resources */ = {isa = PBXBuildFile; fileRef = 2B92024073FA8FF49DEF01C0 /* Covers */; };
+		AD5FCF96E695F0B91E77EA32 /* BancoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE9E55EE008AC356AC0FC707 /* BancoView.swift */; };
+		BB9BFE15A3AFF052F09E5DFA /* Studio.exr in Resources */ = {isa = PBXBuildFile; fileRef = 460CDFDC6B38F10EFF924925 /* Studio.exr */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		EE62B1BC866FBD64FE315B56 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B576B43702170963153D4775 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2B5D1DBC0CF4764C1F7FDA13;
+			remoteInfo = "VinileA1";
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		D42D33057AD548D2AF5B9001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		2B92024073FA8FF49DEF01C0 /* Covers */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = Covers; sourceTree = "<group>"; };
+		460CDFDC6B38F10EFF924925 /* Studio.exr */ = {isa = PBXFileReference; includeInIndex = 1; path = Studio.exr; sourceTree = "<group>"; };
+		4DB1C96C9398478556C0645A /* VinileA1App.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VinileA1App.swift; sourceTree = "<group>"; };
+		6F13C1401A7EC3779231BD72 /* VinileA1UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = VinileA1UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BE9E55EE008AC356AC0FC707 /* BancoView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BancoView.swift; sourceTree = "<group>"; };
+		CD2054DB6B707BDCC710743D /* VinileA1.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "VinileA1.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD553D9AEB7A8BF88DD48227 /* Catalogo.json */ = {isa = PBXFileReference; includeInIndex = 1; path = Catalogo.json; sourceTree = "<group>"; };
+		D56CEF59E315D1EC877EE8A8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		E30B1BF903E1E4ECA9A5354E /* BancoTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BancoTests.swift; sourceTree = "<group>"; };
+		FFB0EEBBF9040699DED86A63 /* Banco.usdz */ = {isa = PBXFileReference; includeInIndex = 1; path = Banco.usdz; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		1D9E739972494B673F98955D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7821445CAB95705027F30FCF /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4B8B4DD872BDCB518DCA119E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3DCAF8459C90F0311A3FF50A /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1650A36BDC5ED209514F6409 = {
+			isa = PBXGroup;
+			children = (
+				229E722BD53C1284485356E0 /* Products */,
+				FBA7043657F6CDC5D410894B /* Frameworks */,
+				83E9C172DC0C15B88E7485EB /* VinileA1 */,
+				88251300272CCF5023EECC2D /* VinileA1UITests */,
+			);
+			sourceTree = "<group>";
+		};
+		229E722BD53C1284485356E0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CD2054DB6B707BDCC710743D /* VinileA1.app */,
+				6F13C1401A7EC3779231BD72 /* VinileA1UITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		83E9C172DC0C15B88E7485EB /* VinileA1 */ = {
+			isa = PBXGroup;
+			children = (
+				D42D33057AD548D2AF5B9001 /* Assets.xcassets */,
+				BE9E55EE008AC356AC0FC707 /* BancoView.swift */,
+				4DB1C96C9398478556C0645A /* VinileA1App.swift */,
+				C6FBB16E25BEC8B06C19B81C /* Resources */,
+			);
+			name = "VinileA1";
+			path = "VinileA1";
+			sourceTree = "<group>";
+		};
+		88251300272CCF5023EECC2D /* VinileA1UITests */ = {
+			isa = PBXGroup;
+			children = (
+				E30B1BF903E1E4ECA9A5354E /* BancoTests.swift */,
+			);
+			name = VinileA1UITests;
+			path = VinileA1UITests;
+			sourceTree = "<group>";
+		};
+		A58225CFC55F25BD1C16C62F /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				D56CEF59E315D1EC877EE8A8 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		C6FBB16E25BEC8B06C19B81C /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				FFB0EEBBF9040699DED86A63 /* Banco.usdz */,
+				CD553D9AEB7A8BF88DD48227 /* Catalogo.json */,
+				2B92024073FA8FF49DEF01C0 /* Covers */,
+				460CDFDC6B38F10EFF924925 /* Studio.exr */,
+			);
+			name = Resources;
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		FBA7043657F6CDC5D410894B /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A58225CFC55F25BD1C16C62F /* iOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2B5D1DBC0CF4764C1F7FDA13 /* VinileA1 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 43FC6DBE20C7C770DEE27432 /* Build configuration list for PBXNativeTarget "VinileA1" */;
+			buildPhases = (
+				16EE185AF95AE4BFE353510C /* Sources */,
+				4B8B4DD872BDCB518DCA119E /* Frameworks */,
+				DA3AF4F03DE5DD22DB443574 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "VinileA1";
+			productName = "VinileA1";
+			productReference = CD2054DB6B707BDCC710743D /* VinileA1.app */;
+			productType = "com.apple.product-type.application";
+		};
+		E66D04308B0893D0D632FE77 /* VinileA1UITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3F1E496BBBB4BCB8C0A8D2AB /* Build configuration list for PBXNativeTarget "VinileA1UITests" */;
+			buildPhases = (
+				A2B42EBA66CA8570DA6DF80A /* Sources */,
+				1D9E739972494B673F98955D /* Frameworks */,
+				65B0074680ECE146C0BE8DE6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				8F289E6BBCD88A9E19FE7C1C /* PBXTargetDependency */,
+			);
+			name = VinileA1UITests;
+			productName = VinileA1UITests;
+			productReference = 6F13C1401A7EC3779231BD72 /* VinileA1UITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B576B43702170963153D4775 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = A6A8AFF1B13411936B598F06 /* Build configuration list for PBXProject "VinileA1" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 1650A36BDC5ED209514F6409;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 229E722BD53C1284485356E0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				2B5D1DBC0CF4764C1F7FDA13 /* VinileA1 */,
+				E66D04308B0893D0D632FE77 /* VinileA1UITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		65B0074680ECE146C0BE8DE6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA3AF4F03DE5DD22DB443574 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */,
+				8D4C9C6F94BF2A3440E4D7DA /* Banco.usdz in Resources */,
+				56B74466DAEBEF2B9BF47901 /* Catalogo.json in Resources */,
+				A5B8028FC20E5290C24F4D94 /* Covers in Resources */,
+				BB9BFE15A3AFF052F09E5DFA /* Studio.exr in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		16EE185AF95AE4BFE353510C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AD5FCF96E695F0B91E77EA32 /* BancoView.swift in Sources */,
+				496489E6CE1D277738D07B11 /* VinileA1App.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A2B42EBA66CA8570DA6DF80A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				42C12258E2A80BE66EB6349E /* BancoTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		8F289E6BBCD88A9E19FE7C1C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = "VinileA1";
+			target = 2B5D1DBC0CF4764C1F7FDA13 /* VinileA1 */;
+			targetProxy = EE62B1BC866FBD64FE315B56 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		16CF8D4478E2C9A28B8E02C9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_CFBundleDisplayName = "Vinile A1";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = it.vinilea1.banco.prototipo;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		23868E0B850A5860AB4A5E35 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				INFOPLIST_KEY_CFBundleDisplayName = "Vinile A1";
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = it.vinilea1.banco.prototipo;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		85EDDDCD5900D62E3B492511 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		C6C39526D7A822721EB992DC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = it.vinilea1.banco.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = "VinileA1";
+			};
+			name = Debug;
+		};
+		CD04A0987B3897237DC978BB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = it.vinilea1.banco.uitests;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = "VinileA1";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FA791D83BFDD8FA77B2A64BC /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3F1E496BBBB4BCB8C0A8D2AB /* Build configuration list for PBXNativeTarget "VinileA1UITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CD04A0987B3897237DC978BB /* Release */,
+				C6C39526D7A822721EB992DC /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		43FC6DBE20C7C770DEE27432 /* Build configuration list for PBXNativeTarget "VinileA1" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				16CF8D4478E2C9A28B8E02C9 /* Release */,
+				23868E0B850A5860AB4A5E35 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A6A8AFF1B13411936B598F06 /* Build configuration list for PBXProject "VinileA1" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				85EDDDCD5900D62E3B492511 /* Debug */,
+				FA791D83BFDD8FA77B2A64BC /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = B576B43702170963153D4775 /* Project object */;
+}

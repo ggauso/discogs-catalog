@@ -1,0 +1,37 @@
+# Publish the app, its shared Xcode project, UI tests and public README.
+/*
+!/.gitignore
+!/README.md
+!/VinileA1/
+!/VinileA1.xcodeproj/
+!/VinileA1UITests/
+
+# Keep local working material out of the app and test trees as well.
+.agents/
+.claude/
+.codex/
+.cursor/
+.github/instructions/
+skills/
+AGENTS*.md
+CLAUDE*.md
+SKILL.md
+GEMINI.md
+copilot-instructions.md
+*.instructions.md
+*.prompt.md
+.cursorrules
+design/
+DESIGN.md
+PRODUCT.md
+feature.md
+API-DISCOGS.md
+*.fig
+*.blend
+*.blend[0-9]*
+
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
