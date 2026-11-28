@@ -12,8 +12,32 @@ struct Disco: Decodable, Identifiable {
     var url: URL { URL(string: "https://www.discogs.com/release/\(id)")! }
 }
 
+enum AppLanguage {
+    static var system: String {
+        guard let first = Locale.preferredLanguages.first,
+              let code = Locale(identifier: first).language.languageCode?.identifier,
+              code == "it" || code == "en" else { return "en" }
+        return code
+    }
+}
+
 @main
 struct VinileA1App: App {
+    init() {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--reset-language") {
+            UserDefaults.standard.removeObject(forKey: "appLanguage")
+        }
+        #endif
+    }
+
+    @AppStorage("appLanguage") private var language = "system"
+
+    private var locale: Locale {
+        if language == "it" || language == "en" { return Locale(identifier: language) }
+        return Locale(identifier: AppLanguage.system)
+    }
+
     var body: some Scene {
         WindowGroup {
             #if DEBUG
@@ -28,7 +52,7 @@ struct VinileA1App: App {
             #else
             DiscogsRoot()
             #endif
-        }
+        }.environment(\.locale, locale)
     }
 }
 
@@ -36,10 +60,14 @@ struct VinileA1App: App {
 private struct BancoFixture: View {
     let dischi: [Disco]
     @State private var section: Sezione = .collezione
+    @State private var indice = 0
     @StateObject private var session = DiscogsSession()
     var body: some View {
         VStack(spacing: 0) {
-            Collezione(dischi: dischi).environmentObject(session)
+            if section == .profilo {
+                ProfileView(username: "solco_77", count: dischi.count, incomplete: false, loading: false, refresh: {}, signOut: {})
+            }
+            else { Collezione(dischi: dischi, indice: $indice).environmentObject(session) }
             BarraSezioni(selection: $section)
         }.background(carta)
     }
@@ -58,7 +86,7 @@ private enum Pannello: String, Identifiable {
 struct Collezione: View {
     let dischi: [Disco]
     @EnvironmentObject private var session: DiscogsSession
-    @State private var indice = 0
+    @Binding var indice: Int
     @State private var pannello: Pannello?
     @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var riduci
@@ -184,7 +212,7 @@ struct Collezione: View {
                         Button {
                             pannello = nil
                         } label: {
-                            Label(panel == .ricerca ? "Chiudi" : "Alla collezione",
+                            Label(panel == .ricerca ? LocalizedStringKey("Chiudi") : LocalizedStringKey("Alla collezione"),
                                   systemImage: "chevron.left")
                         }
                     }

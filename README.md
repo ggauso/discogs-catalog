@@ -8,7 +8,7 @@ The app signs in to Discogs using OAuth and loads the account’s collection int
 
 1. Create a local file named `Discogs.env` in the project directory with `DISCOGS_CONSUMER_KEY=...` and `DISCOGS_CONSUMER_SECRET=...` from your registered Discogs application. Git excludes this file.
 2. Open [VinileA1.xcodeproj](VinileA1.xcodeproj) in Xcode, select the **VinileA1** scheme and an iPhone simulator running iOS 17 or later.
-3. Run the app and choose **Accedi con Discogs**. Sign in and authorize the registered app on Discogs.
+3. Run the app and choose **Sign in with Discogs** (or **Accedi con Discogs** in Italian). Sign in and authorize the registered app on Discogs.
 
 The development build includes the application credentials in its bundle. Decide how to protect the consumer secret before distributing the app.
 
@@ -18,6 +18,7 @@ Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test 
 
 | Stage | Current state | Remaining work |
 | --- | --- | --- |
+| Language | Italian and English are available. The app follows the device language by default, falls back to English for unsupported languages, and lets you choose in Profile. | Verify the complete flow with a real account and VoiceOver. |
 | Discogs account and collection | OAuth sign-in, session restoration, collection browsing and release details are implemented. A real account with 41 copies has been exercised. | Verify account switching, private collections, interrupted multi-page sync, error recovery and credential protection before release. |
 | Jukebox and copy details | The 3D Banco displays Discogs copies; local search, tracklists and copy notes are available. Automated browsing tests passed on iPhone 17 and Duo simulators. | Verify two copies of one release with different notes, missing images, long titles, accessibility and the Duo-specific layout. |
 | Discovery and wishlist | Initial Discogs catalog search and paginated wishlist reading are implemented; the wishlist has been viewed with a real account. | Verify catalog search with real data, compare pressings, add records and wishes, and recover safely from interrupted purchases. |

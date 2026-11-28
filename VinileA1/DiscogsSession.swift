@@ -6,7 +6,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published private(set) var identity: DiscogsClient.Identity?
     @Published private(set) var copies: [DiscogsClient.CollectionItem] = []
     @Published private(set) var loading = false
-    @Published private(set) var progress: String?
+    @Published private(set) var progress: (Int, Int)?
     @Published private(set) var incomplete = false
     @Published var error: String?
 
@@ -53,7 +53,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             await loadCollection()
         } catch {
             guard attempt == generation else { return }
-            self.error = error.localizedDescription
+            self.error = messageKey(for: error)
         }
     }
 
@@ -132,10 +132,10 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             if case .http(status: 401, message: _) = failure {
                 keychain.remove()
             }
-            error = failure.localizedDescription
+            error = messageKey(for: failure)
         } catch {
             guard attempt == generation else { return }
-            self.error = error.localizedDescription
+            self.error = messageKey(for: error)
         }
     }
 
@@ -153,7 +153,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
                 var instanceIDs = Set(loaded.map(\.instance_id))
                 loaded.append(contentsOf: response.releases.filter { instanceIDs.insert($0.instance_id).inserted })
                 copies = loaded
-                progress = "Caricate \(loaded.count) di \(response.pagination.items) copie"
+                progress = (loaded.count, response.pagination.items)
                 page += 1
                 nextPage = page
                 if page > response.pagination.pages { break }
@@ -166,8 +166,14 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         } catch {
             guard generation == self.generation else { return }
             incomplete = true
-            self.error = error.localizedDescription
+            self.error = messageKey(for: error)
         }
+    }
+
+    private func messageKey(for error: Error) -> String {
+        if let failure = error as? DiscogsClient.Failure { return failure.errorDescription ?? "Errore di connessione. Riprova." }
+        if let failure = error as? DiscogsOAuth.CallbackError { return failure.errorDescription ?? "Errore di connessione. Riprova." }
+        return "Errore di connessione. Riprova."
     }
 
     private func authorize(url: URL) async throws -> URL {
@@ -201,6 +207,7 @@ struct DiscogsRoot: View {
     @StateObject private var session = DiscogsSession()
     @State private var confirmSignOut = false
     @State private var section: Sezione = .collezione
+    @State private var indice = 0
 
     private var discs: [Disco] {
         session.copies.map { copy in
@@ -226,11 +233,11 @@ struct DiscogsRoot: View {
                         case .collezione:
                             VStack(spacing: 0) {
                                 if let progress = session.progress {
-                                    Text(progress).font(.caption).padding(8)
+                                    Text("Caricate \(progress.0) di \(progress.1) copie").font(.caption).padding(8)
                                 }
                                 if let error = session.error {
                                     HStack {
-                                        Text(error).font(.caption)
+                                        Text(LocalizedStringKey(error)).font(.caption)
                                         Button("Riprova") { Task { await session.refresh() } }
                                     }.padding(8)
                                 }
@@ -243,7 +250,7 @@ struct DiscogsRoot: View {
                                     ContentUnavailableView("Nessun disco in collezione", systemImage: "opticaldisc",
                                         description: Text("I dischi aggiunti su Discogs compariranno qui."))
                                 } else {
-                                    Collezione(dischi: discs).environmentObject(session)
+                                    Collezione(dischi: discs, indice: $indice).environmentObject(session)
                                 }
                             }
                         case .cerca:
@@ -251,17 +258,10 @@ struct DiscogsRoot: View {
                         case .wishlist:
                             WishlistDiscogs(session: session)
                         case .profilo:
-                            VStack(alignment: .leading, spacing: 20) {
-                                Text("Profilo").font(.system(.largeTitle, design: .serif))
-                                Text("@\(identity.username)").font(.title3)
-                                Text("\(session.copies.count) copie in collezione")
-                                Button(session.incomplete ? "Riprendi sincronizzazione" : "Aggiorna collezione") {
-                                    Task { await session.refresh() }
-                                }.disabled(session.loading)
-                                if session.loading { ProgressView() }
-                                Button("Esci", role: .destructive) { confirmSignOut = true }
-                                Spacer()
-                            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(24)
+                            ProfileView(username: identity.username, count: session.copies.count,
+                                        incomplete: session.incomplete, loading: session.loading,
+                                        refresh: { Task { await session.refresh() } },
+                                        signOut: { confirmSignOut = true })
                         }
                     }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     BarraSezioni(selection: $section)
@@ -281,7 +281,7 @@ struct DiscogsRoot: View {
                     .disabled(session.loading)
                     if session.loading { ProgressView("Connessione a Discogs") }
                     if let error = session.error {
-                        Text(error).font(.footnote).foregroundStyle(.red)
+                        Text(LocalizedStringKey(error)).font(.footnote).foregroundStyle(.red)
                     }
                     Spacer()
                     Link("Crea un account Discogs", destination: URL(string: "https://www.discogs.com/register")!)
@@ -325,7 +325,7 @@ struct BarraSezioni: View {
                     Button { selection = item } label: {
                         VStack(spacing: 4) {
                             Image(systemName: item.icon).font(.system(size: 21))
-                            Text(item.rawValue).font(.caption)
+                            Text(LocalizedStringKey(item.rawValue)).font(.caption)
                         }.frame(maxWidth: .infinity, minHeight: 58)
                     }
                     .foregroundStyle(selection == item ? ciliegia : Color.secondary)
@@ -347,7 +347,7 @@ private struct CercaDiscogs: View {
         NavigationStack {
             List {
                 if loading { ProgressView("Ricerca su Discogs") }
-                if let error { Text(error) }
+                if let error { Text(LocalizedStringKey(error)) }
                 if searched && !loading && error == nil && results.isEmpty { Text("Nessuna edizione trovata") }
                 ForEach(results) { result in
                     NavigationLink {
@@ -388,7 +388,7 @@ private struct WishlistDiscogs: View {
         NavigationStack {
             List {
                 if loading { ProgressView("Caricamento della wishlist") }
-                if let error { Text(error); Button("Riprova") { Task { await load() } } }
+                if let error { Text(LocalizedStringKey(error)); Button("Riprova") { Task { await load() } } }
                 if loaded && wants.isEmpty && error == nil { Text("La wishlist è vuota") }
                 ForEach(wants) { want in
                     let info = want.basic_information
@@ -413,5 +413,99 @@ private struct WishlistDiscogs: View {
         defer { loading = false; loaded = true }
         do { wants = try await session.wants() }
         catch { self.error = "Impossibile caricare la wishlist. Controlla la connessione." }
+    }
+}
+
+struct LanguagePicker: View {
+    @AppStorage("appLanguage") private var language = "system"
+    @State private var showingLanguages = false
+
+    private func name(for choice: String) -> Text {
+        switch choice {
+        case "it": Text("Italiano")
+        case "en": Text("English")
+        default: AppLanguage.system == "it" ? Text("Sistema · Italiano") : Text("Sistema · English")
+        }
+    }
+
+    var body: some View {
+        Button { showingLanguages = true } label: {
+            HStack(spacing: 12) {
+                Text("Lingua").foregroundStyle(inchiostro)
+                Spacer()
+                name(for: language).foregroundStyle(ciliegia)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(ciliegia)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("languagePicker")
+        .sheet(isPresented: $showingLanguages) {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(["system", "it", "en"], id: \.self) { choice in
+                            Button {
+                                language = choice
+                                showingLanguages = false
+                            } label: {
+                                HStack {
+                                    name(for: choice)
+                                    Spacer()
+                                    if choice == language {
+                                        Image(systemName: "checkmark").foregroundStyle(ciliegia)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("language-option-\(choice)")
+                            .accessibilityAddTraits(choice == language ? .isSelected : [])
+                            Divider()
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                }
+                .background(carta.ignoresSafeArea())
+                .foregroundStyle(inchiostro)
+                .navigationTitle("Lingua")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Chiudi") { showingLanguages = false }
+                    }
+                }
+                .tint(ciliegia)
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+struct ProfileView: View {
+    let username: String
+    let count: Int
+    let incomplete: Bool
+    let loading: Bool
+    let refresh: () -> Void
+    let signOut: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Profilo").font(.system(.largeTitle, design: .serif))
+            Text("@\(username)").font(.title3)
+            Text("\(count) copie in collezione")
+            LanguagePicker()
+            Button(incomplete ? LocalizedStringKey("Riprendi sincronizzazione") : LocalizedStringKey("Aggiorna collezione"), action: refresh)
+                .disabled(loading)
+            if loading { ProgressView() }
+            Button("Esci", role: .destructive, action: signOut)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(24)
     }
 }

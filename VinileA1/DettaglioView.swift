@@ -39,7 +39,7 @@ struct DettaglioView: View {
                         Text(disco.title).font(.system(.title, design: .serif))
                         Text(disco.artist).font(.headline)
                         Text(disco.instanceID != nil || session.copies.contains(where: { $0.id == disco.id })
-                             ? "In collezione" : "Edizione Discogs")
+                             ? LocalizedStringKey("In collezione") : LocalizedStringKey("Edizione Discogs"))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -75,7 +75,7 @@ struct DettaglioView: View {
                 if loading {
                     ProgressView("Caricamento della scaletta")
                 } else if let error {
-                    Text(error).font(.footnote)
+                    Text(LocalizedStringKey(error)).font(.footnote)
                     Button("Riprova") { Task { await load() } }
                         .padding(.top, 8)
                 } else if let tracks = release?.tracklist, !tracks.isEmpty {
@@ -136,10 +136,10 @@ struct DettaglioView: View {
         }
     }
 
-    private func row(_ title: String, value: String) -> some View {
+    private func row(_ title: LocalizedStringKey, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
-            Text(value.isEmpty ? "Non disponibile" : value)
+            (value.isEmpty ? Text("Non disponibile") : Text(value))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.subheadline)
@@ -191,9 +191,9 @@ struct NoteCopiaView: View {
                     .font(.system(.largeTitle, design: .serif))
                     .padding(.vertical, 28)
                 Divider()
-                row("Cartella", value: copy?.folder_id.flatMap { folderNames[$0] } ?? "Non disponibile")
+                row("Cartella", value: copy?.folder_id.flatMap { folderNames[$0] } ?? "")
                 Divider()
-                row("Catalogo", value: disco.code.isEmpty ? "Non disponibile" : disco.code)
+                row("Catalogo", value: disco.code)
                 Divider()
                 Text("Note della copia")
                     .font(.system(.title2, design: .serif))
@@ -234,10 +234,10 @@ struct NoteCopiaView: View {
         }
     }
 
-    private func row(_ title: String, value: String) -> some View {
+    private func row(_ title: LocalizedStringKey, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
-            Text(value).frame(maxWidth: .infinity, alignment: .leading)
+            (value.isEmpty ? Text("Non disponibile") : Text(value)).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 12)
     }

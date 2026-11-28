@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11111111111111111111114 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111115 /* Localizable.xcstrings */; };
 		A11111111111111111111112 /* DettaglioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111113 /* DettaglioView.swift */; };
 		A11111111111111111111108 /* DiscogsOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111109 /* DiscogsOAuthTests.swift */; };
 		A11111111111111111111110 /* DiscogsOAuth.swift in Test Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111104 /* DiscogsOAuth.swift */; };
@@ -37,6 +38,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11111111111111111111115 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A11111111111111111111113 /* DettaglioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DettaglioView.swift; sourceTree = "<group>"; };
 		A11111111111111111111109 /* DiscogsOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsOAuthTests.swift; sourceTree = "<group>"; };
 		A11111111111111111111107 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
@@ -98,6 +100,7 @@
 		83E9C172DC0C15B88E7485EB /* VinileA1 */ = {
 			isa = PBXGroup;
 			children = (
+				A11111111111111111111115 /* Localizable.xcstrings */,
 				D42D33057AD548D2AF5B9001 /* Assets.xcassets */,
 				BE9E55EE008AC356AC0FC707 /* BancoView.swift */,
 				A11111111111111111111102 /* DiscogsClient.swift */,
@@ -203,6 +206,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				it,
 				Base,
 			);
 			mainGroup = 1650A36BDC5ED209514F6409;
@@ -230,6 +234,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11111111111111111111114 /* Localizable.xcstrings in Resources */,
 				C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */,
 				8D4C9C6F94BF2A3440E4D7DA /* Banco.usdz in Resources */,
 				56B74466DAEBEF2B9BF47901 /* Catalogo.json in Resources */,

@@ -12,7 +12,9 @@ struct DiscogsClient {
             case .invalidResponse:
                 return "Risposta Discogs non valida."
             case let .http(status, message):
-                return message ?? "Discogs ha risposto con errore \(status)."
+                _ = message
+                _ = status
+                return "Discogs ha risposto con un errore. Riprova."
             }
         }
     }
