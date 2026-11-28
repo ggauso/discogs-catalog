@@ -106,6 +106,8 @@ final class BancoTests: XCTestCase {
         if wishlist.exists { wishlist.tap() } else { app.buttons["Wishlist"].tap() }
         let title = app.staticTexts["The African Beat"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 12))
+        let wishlistScreenshot = XCTAttachment(screenshot: app.screenshot())
+        wishlistScreenshot.name = "Wishlist"; wishlistScreenshot.lifetime = .keepAlways; add(wishlistScreenshot)
         title.tap()
         XCTAssertTrue(app.staticTexts["Scaletta"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["The African Beat"].exists)
@@ -126,6 +128,331 @@ final class BancoTests: XCTestCase {
         result.tap()
         XCTAssertTrue(app.staticTexts["Scaletta"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["The African Beat"].exists)
+    }
+
+    func testSearchDistinguishesTwoPressings() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let mono = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BLP 4123")).firstMatch
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(mono.waitForExistence(timeout: 10))
+        XCTAssertTrue(stereo.exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Ricerca due stampe"; screenshot.lifetime = .keepAlways; add(screenshot)
+        stereo.tap()
+        XCTAssertTrue(app.staticTexts["BST 84123"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Confronta le versioni"].exists)
+        let addButton = app.buttons["Aggiungi alla collezione"].firstMatch
+        XCTAssertTrue(addButton.waitForExistence(timeout: 8))
+        let detailScreenshot = XCTAttachment(screenshot: app.screenshot())
+        detailScreenshot.name = "Azioni della stampa"; detailScreenshot.lifetime = .keepAlways; add(detailScreenshot)
+        addButton.tap()
+        XCTAssertTrue(app.navigationBars["Aggiungi copia"].waitForExistence(timeout: 8))
+        let folderScreenshot = XCTAttachment(screenshot: app.screenshot())
+        folderScreenshot.name = "Scelta cartella"; folderScreenshot.lifetime = .keepAlways; add(folderScreenshot)
+        app.buttons["Aggiungi alla collezione"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Copia aggiunta"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Senza categoria"].exists)
+        let confirmation = XCTAttachment(screenshot: app.screenshot())
+        confirmation.name = "Conferma copia"; confirmation.lifetime = .keepAlways; add(confirmation)
+        app.buttons["Cerca un altro disco"].tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 8))
+        let recentScreenshot = XCTAttachment(screenshot: app.screenshot())
+        recentScreenshot.name = "Ricerche recenti"; recentScreenshot.lifetime = .keepAlways; add(recentScreenshot)
+    }
+
+    func testDuoClosedReturnsToSearchResults() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        guard navigation.waitForExistence(timeout: 10) else { throw XCTSkip("Richiede la barra laterale del Duo") }
+        navigation.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10))
+        stereo.tap()
+        let back = app.buttons["Ai risultati"]
+        guard back.waitForExistence(timeout: 5) else { throw XCTSkip("Richiede il display Duo chiuso") }
+        back.tap()
+        XCTAssertTrue(stereo.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Midnight Blue")
+    }
+
+    func testDuoClosedReturnsFromComparedEdition() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        guard navigation.waitForExistence(timeout: 10) else { throw XCTSkip("Richiede la barra laterale del Duo") }
+        if app.frame.width >= 600 { throw XCTSkip("Richiede il display Duo chiuso") }
+        navigation.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let compare = app.buttons["Confronta le versioni"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8)); compare.tap()
+        let cd = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7243 4 95335 2 3")).firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 8))
+        let listBack = app.buttons["Ai risultati"]
+        XCTAssertTrue(listBack.waitForExistence(timeout: 5)); listBack.tap()
+        XCTAssertTrue(stereo.waitForExistence(timeout: 8)); stereo.tap()
+        XCTAssertTrue(compare.waitForExistence(timeout: 8)); compare.tap()
+        XCTAssertTrue(cd.waitForExistence(timeout: 8)); cd.tap()
+        let back = app.buttons["Ai risultati"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(stereo.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String, "Midnight Blue")
+    }
+
+    func testDuoOpenEditingQueryClearsComparedVersions() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        guard navigation.waitForExistence(timeout: 10), app.frame.width >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
+        navigation.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let compare = app.buttons["Confronta le versioni"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8)); compare.tap()
+        let cd = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7243 4 95335 2 3")).firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 8))
+        field.tap(); field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 13) + "Blur")
+        XCTAssertEqual(field.value as? String, "Blur")
+        XCTAssertFalse(cd.exists)
+        XCTAssertTrue(app.staticTexts["Seleziona un’edizione"].waitForExistence(timeout: 8))
+    }
+
+    func testDuoOpenChoosingAnotherResultReplacesComparedEdition() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        guard navigation.waitForExistence(timeout: 10), app.frame.width >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
+        navigation.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let compare = app.buttons["Confronta le versioni"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8)); compare.tap()
+        let cd = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7243 4 95335 2 3")).firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 8)); cd.tap()
+        XCTAssertTrue(app.staticTexts["Blue Note · 7243 4 95335 2 3"].waitForExistence(timeout: 8))
+        let mono = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BLP 4123")).firstMatch
+        XCTAssertTrue(mono.waitForExistence(timeout: 8)); mono.tap()
+        XCTAssertTrue(app.staticTexts["Blue Note · BLP 4123"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Blue Note · 7243 4 95335 2 3"].exists)
+    }
+
+    func testSearchShowsWishlistConfirmation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10))
+        stereo.tap()
+        let wish = app.buttons["Aggiungi alla wishlist"]
+        XCTAssertTrue(wish.waitForExistence(timeout: 8))
+        wish.tap()
+        XCTAssertTrue(app.staticTexts["Aggiunto alla wishlist"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["BST 84123"].exists)
+        app.buttons["Cerca un altro disco"].tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+    }
+
+    func testUncertainCopyRequiresCheckingBeforeConfirmation() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-copy-timeout", "--ui-test-reset-copy-timeout", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let add = app.buttons["Aggiungi alla collezione"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 8)); add.tap()
+        XCTAssertTrue(app.navigationBars["Aggiungi copia"].waitForExistence(timeout: 8))
+        app.buttons["Aggiungi alla collezione"].firstMatch.tap()
+        let check = app.buttons["Verifica le copie"]
+        XCTAssertTrue(check.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Aggiungi alla collezione"].firstMatch.isHittable)
+        check.tap()
+        let confirm = app.buttons["Conferma la copia"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "12345")).firstMatch.exists)
+        confirm.tap()
+        XCTAssertTrue(app.staticTexts["Copia aggiunta"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["BST 84123"].exists)
+    }
+
+    func testUncertainCopySurvivesAppRelaunch() {
+        let app = XCUIApplication()
+        let fixtureArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-copy-timeout", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launchArguments = fixtureArguments + ["--ui-test-reset-copy-timeout"]
+        app.launch()
+
+        func openCopySheet() {
+            let navigation = app.buttons["side-nav-Cerca"]
+            if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+            let field = app.searchFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 12)); field.tap(); field.typeText("Midnight Blue\n")
+            let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+            XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+            let add = app.buttons["Aggiungi alla collezione"].firstMatch
+            XCTAssertTrue(add.waitForExistence(timeout: 8)); add.tap()
+            XCTAssertTrue(app.navigationBars["Aggiungi copia"].waitForExistence(timeout: 8))
+        }
+
+        openCopySheet()
+        app.buttons["Aggiungi alla collezione"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Verifica le copie"].waitForExistence(timeout: 8))
+        app.terminate()
+        app.launchArguments = fixtureArguments
+        app.launch()
+        openCopySheet()
+        let check = app.buttons["Verifica le copie"]
+        XCTAssertTrue(check.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Aggiungi alla collezione"].firstMatch.isHittable)
+        check.tap()
+        let confirm = app.buttons["Conferma la copia"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8)); confirm.tap()
+        XCTAssertTrue(app.staticTexts["Copia aggiunta"].waitForExistence(timeout: 8))
+    }
+
+    func testLateWishlistReadDoesNotUndoNewWish() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-wants-race", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let wish = app.buttons["Aggiungi alla wishlist"]
+        XCTAssertTrue(wish.waitForExistence(timeout: 8)); wish.tap()
+        XCTAssertTrue(app.staticTexts["Aggiunto alla wishlist"].waitForExistence(timeout: 8))
+        app.buttons["Chiudi"].tap()
+        XCTAssertTrue(app.staticTexts["In wishlist"].waitForExistence(timeout: 8))
+        // The fixture's first, empty snapshot arrives after the addition.
+        Thread.sleep(forTimeInterval: 26)
+        XCTAssertTrue(app.staticTexts["In wishlist"].exists)
+        XCTAssertFalse(wish.isEnabled)
+    }
+
+    func testChangingQueryDiscardsLateSearchResults() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-race", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Slow\n")
+        XCTAssertTrue(app.staticTexts["Ricerca su Discogs"].waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "Fast\n")
+        XCTAssertTrue(app.staticTexts["Fast Album"].waitForExistence(timeout: 8))
+        Thread.sleep(forTimeInterval: 9)
+        XCTAssertTrue(app.staticTexts["Fast Album"].exists)
+        XCTAssertFalse(app.staticTexts["Slow Album"].exists)
+        field.tap(); field.typeText("X")
+        XCTAssertFalse(app.staticTexts["Fast Album"].exists)
+    }
+
+    func testSearchRetriesTheFailedPageWithoutDuplicateEditions() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-pages", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        XCTAssertTrue(app.staticTexts["Prima stampa"].waitForExistence(timeout: 10))
+        app.buttons["Carica altri risultati"].tap()
+        let retry = app.buttons["Riprova"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Prima stampa"].exists)
+        retry.tap()
+        XCTAssertTrue(app.staticTexts["Seconda stampa"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Prima stampa").count, 1)
+        XCTAssertEqual(app.staticTexts.matching(identifier: "Seconda stampa").count, 1)
+        XCTAssertFalse(app.buttons["Carica altri risultati"].exists)
+    }
+
+    func testVersionDetailKeepsTheChosenArtistAndFormat() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let stereo = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(stereo.waitForExistence(timeout: 10)); stereo.tap()
+        let compare = app.buttons["Confronta le versioni"]
+        XCTAssertTrue(compare.waitForExistence(timeout: 8)); compare.tap()
+        let cd = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "7243 4 95335 2 3")).firstMatch
+        XCTAssertTrue(cd.waitForExistence(timeout: 8))
+        XCTAssertTrue(cd.label.contains("CD, Album"))
+        cd.tap()
+        XCTAssertTrue(app.staticTexts["Kenny Burrell"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "CD, Album")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Chitlins Con Carne"].exists)
+    }
+
+    func testReleaseWithoutMasterRemainsActionable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--ui-test-no-master", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12)); field.tap(); field.typeText("Midnight Blue\n")
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10)); result.tap()
+        XCTAssertTrue(app.staticTexts["Chitlins Con Carne"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["Confronta le versioni"].exists)
+        XCTAssertTrue(app.buttons["Aggiungi alla collezione"].exists)
+        XCTAssertTrue(app.buttons["Aggiungi alla wishlist"].exists)
+    }
+
+    func testReleaseMasterOverridesEmptySearchMaster() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--ui-test-master-zero", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Cerca"]
+        if navigation.exists { navigation.tap() } else { app.buttons.matching(identifier: "Cerca").element(boundBy: 1).tap() }
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 12)); field.tap(); field.typeText("Midnight Blue\n")
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "BST 84123")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10)); result.tap()
+        XCTAssertTrue(app.staticTexts["Chitlins Con Carne"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Confronta le versioni"].exists)
     }
 
     func testBrowsingAndOpeningTheSelectedEdition() {

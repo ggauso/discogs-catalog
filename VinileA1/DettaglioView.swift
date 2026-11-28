@@ -6,17 +6,48 @@ struct DettaglioView: View {
     var publicClient: DiscogsClient? = nil
     var demo = false
     var inPannello = false
+    var searchMasterID: Int? = nil
+    var onSearchAgain: (() -> Void)? = nil
+    var onReturnToResults: (() -> Void)? = nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
 
     @State private var release: DiscogsClient.Release?
     @State private var loading = false
     @State private var error: String?
     @State private var showingListening = false
     @State private var listeningURLs: [String: URL] = [:]
+    @State private var showingAddCopy = false
+    @State private var addMessage: String?
+    @State private var addTitle: String?
+    @State private var addedFolder: String?
+    @State private var showingConfirmation = false
+
+    private var copyCount: Int { session.copies.filter { $0.id == disco.id }.count }
+
+    private var masterID: Int? {
+        if let id = release?.master_id { return id > 0 ? id : nil }
+        return searchMasterID.flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    private var displayedDisco: Disco {
+        let artists = (release?.artists ?? []).map(\.name).filter { !$0.isEmpty }.joined(separator: ", ")
+        let formats = (release?.formats ?? []).flatMap { [$0.name] + ($0.descriptions ?? []) }
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+        let images = release?.images ?? []
+        let image = (images.first { $0.type == "primary" } ?? images.first)?.uri
+        let cover = image.flatMap { URL(string: $0)?.scheme == "https" ? $0 : nil } ?? disco.cover
+        return Disco(id: disco.id, instanceID: disco.instanceID,
+                     title: release?.title.flatMap { $0.isEmpty ? nil : $0 } ?? disco.title,
+                     artist: artists.isEmpty ? disco.artist : artists,
+                     format: formats.isEmpty ? disco.format : formats,
+                     code: disco.code, cover: cover, year: release?.year ?? disco.year, label: disco.label)
+    }
 
     private var edition: String {
         let year = release?.year ?? disco.year
         return [year > 0 ? String(year) : nil,
-         release?.country, disco.format.isEmpty ? nil : disco.format]
+         release?.country, displayedDisco.format.isEmpty ? nil : displayedDisco.format]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -28,12 +59,20 @@ struct DettaglioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
+                    Button(action: onReturnToResults) {
+                        Label("Ai risultati", systemImage: "chevron.left")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ciliegia)
+                }
                 if inPannello {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(disco.instanceID != nil ? LocalizedStringKey("Edizione in collezione") : LocalizedStringKey("Edizione Discogs"))
                             .font(.footnote).foregroundStyle(ciliegia)
-                        Text(disco.title).font(.system(.title, design: .serif))
-                        Text(disco.artist).font(.subheadline)
+                        Text(displayedDisco.title).font(.system(.title, design: .serif))
+                        Text(displayedDisco.artist).font(.subheadline)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 24).padding(.bottom, 20)
@@ -46,9 +85,14 @@ struct DettaglioView: View {
                     Divider()
                 } else {
                     HStack(alignment: .top, spacing: 16) {
-                        AsyncImage(url: URL(string: disco.cover)) { phase in
+                        AsyncImage(url: URL(string: displayedDisco.cover)) { phase in
                             if let image = phase.image {
                                 image.resizable().scaledToFit()
+                            } else if case .failure = phase, displayedDisco.cover != disco.cover {
+                                AsyncImage(url: URL(string: disco.cover)) { fallback in
+                                    if let image = fallback.image { image.resizable().scaledToFit() }
+                                    else { Rectangle().fill(Color.secondary.opacity(0.12)).overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary)) }
+                                }
                             } else {
                                 Rectangle().fill(Color.secondary.opacity(0.12))
                                     .overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary))
@@ -56,8 +100,8 @@ struct DettaglioView: View {
                         }
                         .frame(width: 112, height: 112)
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(disco.title).font(.system(.title, design: .serif))
-                            Text(disco.artist).font(.headline)
+                            Text(displayedDisco.title).font(.system(.title, design: .serif))
+                            Text(displayedDisco.artist).font(.headline)
                             Text(disco.instanceID != nil || session.copies.contains(where: { $0.id == disco.id })
                                  ? LocalizedStringKey("In collezione") : LocalizedStringKey("Edizione Discogs"))
                                 .font(.footnote).foregroundStyle(.secondary)
@@ -87,6 +131,60 @@ struct DettaglioView: View {
                 Divider()
                 }
 
+                if !demo, let masterID {
+                    NavigationLink {
+                        VersioniDiscogs(masterID: masterID, title: displayedDisco.title, artist: displayedDisco.artist, session: session,
+                                       onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults)
+                    } label: {
+                        HStack {
+                            Text("Confronta le versioni")
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Divider()
+                }
+                if !demo && disco.instanceID == nil {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if copyCount > 0 { Text("Copie in collezione: \(copyCount)").font(.subheadline) }
+                        if session.wantedIDs?.contains(disco.id) == true { Text("In wishlist").font(.subheadline) }
+                        if let master = masterID {
+                            if session.copies.contains(where: { $0.id != disco.id && $0.basic_information.master_id == master }) {
+                                Text("Altra edizione in collezione").font(.subheadline)
+                            }
+                            if session.wantedMasters.contains(where: { $0.key != disco.id && $0.value == master }) {
+                                Text("Altra edizione in wishlist").font(.subheadline)
+                            }
+                        }
+                        if session.incomplete || session.loading || session.wantedIDs == nil {
+                            Text("Stato della raccolta non completo").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Button(copyCount > 0 ? LocalizedStringKey("Aggiungi un’altra copia") : LocalizedStringKey("Aggiungi alla collezione")) {
+                            showingAddCopy = true
+                        }
+                        .buttonStyle(AzioneRicercaStyle(primary: true))
+                        .disabled(session.savingRelease)
+                        Button("Aggiungi alla wishlist") {
+                            Task {
+                                if await session.addWant(releaseID: disco.id) {
+                                    addTitle = "Aggiunto alla wishlist"
+                                    addMessage = [disco.title, edition, catalog].filter { !$0.isEmpty }.joined(separator: " · ")
+                                    addedFolder = nil
+                                    showingConfirmation = true
+                                } else {
+                                    addTitle = "Wishlist non aggiornata"
+                                    addMessage = "Controlla la wishlist su Discogs prima di riprovare."
+                                }
+                            }
+                        }
+                        .buttonStyle(AzioneRicercaStyle(primary: false))
+                        .disabled(session.savingRelease || session.wantedIDs?.contains(disco.id) == true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 16)
+                    Divider()
+                }
                 Text("Scaletta")
                     .font(.system(.title2, design: .serif))
                     .padding(.top, 24)
@@ -124,7 +222,7 @@ struct DettaglioView: View {
                                 .frame(minHeight: 44).padding(.top, 16)
                         } else {
                             Button("Collega album o playlist") { showingListening = true }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(AzioneRicercaStyle(primary: false))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 24)
                         }
@@ -132,7 +230,7 @@ struct DettaglioView: View {
                         ForEach(["Apple Music", "Spotify"], id: \.self) { service in
                             if let url = listeningURLs[service] {
                                 Link("Apri in \(service)", destination: url)
-                                    .buttonStyle(.borderedProminent)
+                                    .buttonStyle(AzioneRicercaStyle(primary: false))
                                     .padding(.top, 12)
                             }
                         }
@@ -162,6 +260,21 @@ struct DettaglioView: View {
                 CollegaAscoltoView(account: account, release: disco.id)
             }
         }
+        .sheet(isPresented: $showingAddCopy, onDismiss: {
+            if addTitle == "Copia aggiunta" || addTitle == "Seconda copia aggiunta" || addTitle == "Altra copia aggiunta" { showingConfirmation = true }
+        }) {
+            AggiungiCopiaView(disco: displayedDisco, session: session, edition: edition, catalog: catalog, copyCount: copyCount) { title, message, folder in
+                addTitle = title
+                addMessage = message
+                addedFolder = folder
+            }
+        }
+        .fullScreenCover(isPresented: $showingConfirmation, onDismiss: { addTitle = nil }) {
+            ConfermaAggiuntaView(title: addTitle ?? "", disco: displayedDisco, edition: edition, catalog: catalog, folder: addedFolder, onSearchAgain: onSearchAgain)
+        }
+        .alert(LocalizedStringKey(addTitle ?? ""), isPresented: Binding(get: { addTitle == "Wishlist non aggiornata" }, set: { if !$0 { addTitle = nil } })) {
+            Button("OK", role: .cancel) { addTitle = nil }
+        } message: { Text(LocalizedStringKey(addMessage ?? "")) }
     }
 
     private func row(_ title: LocalizedStringKey, value: String) -> some View {
@@ -206,6 +319,286 @@ struct DettaglioView: View {
             guard !Task.isCancelled else { return }
             self.error = "Impossibile caricare l’edizione. Controlla la connessione."
         }
+    }
+}
+
+private struct AzioneRicercaStyle: ButtonStyle {
+    let primary: Bool
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(primary ? Color.white : inchiostro)
+            .background(primary ? Color(red: 0.51, green: 0.227, blue: 0.196) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(primary ? .clear : Color(red: 0.80, green: 0.75, blue: 0.69), lineWidth: 1))
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
+    }
+}
+
+private struct ConfermaAggiuntaView: View {
+    let title: String
+    let disco: Disco
+    let edition: String
+    let catalog: String
+    let folder: String?
+    let onSearchAgain: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text(LocalizedStringKey(title)).font(.system(.largeTitle, design: .serif))
+                    HStack(alignment: .top, spacing: 16) {
+                        AsyncImage(url: URL(string: disco.cover)) { phase in
+                            if let image = phase.image { image.resizable().scaledToFit() }
+                            else { Rectangle().fill(Color.secondary.opacity(0.12)).overlay(Image(systemName: "opticaldisc")) }
+                        }.frame(width: 96, height: 96)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(disco.title).font(.system(.title2, design: .serif))
+                            Text(disco.artist).font(.subheadline)
+                        }
+                    }
+                    VStack(spacing: 0) {
+                        Divider()
+                        confirmationRow("Formato", value: edition)
+                        Divider()
+                        confirmationRow("Catalogo", value: catalog)
+                        if let folder { Divider(); confirmationRow("Cartella", value: folder) }
+                        Divider()
+                    }
+                    Button("Cerca un altro disco") {
+                        dismiss()
+                        onSearchAgain?()
+                    }.buttonStyle(AzioneRicercaStyle(primary: true))
+                    Link("Data provided by Discogs.", destination: disco.url).font(.footnote).underline()
+                }
+                .padding(20)
+            }
+            .background(carta.ignoresSafeArea())
+            .foregroundStyle(inchiostro)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } } }
+        }
+    }
+
+    private func confirmationRow(_ label: LocalizedStringKey, value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            Text(label).foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
+            Text(value.isEmpty ? "—" : value).frame(maxWidth: .infinity, alignment: .leading)
+        }.font(.subheadline).padding(.vertical, 12)
+    }
+}
+
+struct AggiungiCopiaView: View {
+    let disco: Disco
+    @ObservedObject var session: DiscogsSession
+    let edition: String
+    let catalog: String
+    let copyCount: Int
+    let completed: (String, String, String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var folders: [Int: String] = [:]
+    @State private var folderID: Int?
+    @State private var loading = true
+    @State private var error: String?
+    @State private var foundInstance: Int?
+    @State private var confirmingNoCopy = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Edizione").font(.system(.title2, design: .serif))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Divider()
+                        Text(disco.title).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                        if !edition.isEmpty { Divider(); Text(edition).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }
+                        if !catalog.isEmpty { Divider(); Text(catalog).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading) }
+                        Divider()
+                    }
+                    if session.hasPendingCopy(releaseID: disco.id) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("L’aggiunta potrebbe essere riuscita. Verifica le copie su Discogs prima di riprovare.")
+                            if let username = session.identity?.username {
+                                Link("Apri la collezione su Discogs", destination: URL(string: "https://www.discogs.com/user")!.appendingPathComponent(username).appendingPathComponent("collection"))
+                            }
+                            Button("Verifica le copie") { Task { await reconcile() } }
+                                .buttonStyle(AzioneRicercaStyle(primary: true)).disabled(session.savingRelease)
+                            Button("Ho verificato: nessuna nuova copia") { confirmingNoCopy = true }
+                                .buttonStyle(AzioneRicercaStyle(primary: false)).disabled(session.savingRelease)
+                            if let error { Text(LocalizedStringKey(error)).font(.footnote) }
+                        }
+                    } else {
+                        Text("Cartella").font(.system(.title2, design: .serif))
+                        if loading { ProgressView() }
+                        else if let folderID {
+                            Picker("Cartella", selection: Binding(get: { folderID }, set: { self.folderID = $0 })) {
+                                ForEach(folders.keys.sorted(), id: \.self) { id in Text(folders[id] ?? "").tag(id) }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        if let error {
+                            Text(LocalizedStringKey(error)).font(.footnote)
+                            Button("Riprova") { Task { await loadFolders() } }
+                        }
+                        Button(copyCount > 0 ? LocalizedStringKey("Aggiungi un’altra copia") : LocalizedStringKey("Aggiungi alla collezione")) {
+                            Task { await add() }
+                        }
+                        .buttonStyle(AzioneRicercaStyle(primary: true))
+                        .disabled(folderID == nil || session.savingRelease)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(carta.ignoresSafeArea())
+            .foregroundStyle(inchiostro)
+            .navigationTitle("Aggiungi copia")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } } }
+            .task { await loadFolders() }
+            .confirmationDialog("Hai riconosciuto questa copia su Discogs?", isPresented: Binding(get: { foundInstance != nil }, set: { if !$0 { foundInstance = nil } }), titleVisibility: .visible) {
+                Button("Conferma la copia") {
+                    guard let instanceID = foundInstance else { return }
+                    Task {
+                        await session.confirmReconciledCopy(releaseID: disco.id, instanceID: instanceID)
+                        completed("Copia aggiunta", disco.title, nil); dismiss()
+                    }
+                }
+                Button("Annulla", role: .cancel) { foundInstance = nil }
+            } message: {
+                Text("È stata trovata una nuova istanza (ID \(String(foundInstance ?? 0))). Verifica su Discogs che sia quella appena aggiunta.")
+            }
+            .confirmationDialog("Hai controllato le copie su Discogs?", isPresented: $confirmingNoCopy, titleVisibility: .visible) {
+                Button("Confermo: nessuna nuova copia") { session.clearPendingAfterUserCheck(releaseID: disco.id); error = nil }
+                Button("Annulla", role: .cancel) {}
+            } message: {
+                Text("Potrai riprovare ad aggiungere la copia. Se era già stata registrata, un nuovo invio creerà un duplicato.")
+            }
+        }
+    }
+
+    @MainActor private func loadFolders() async {
+        loading = true; error = nil
+        defer { loading = false }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-search-editions") {
+            folders = [1: "Senza categoria"]; folderID = 1
+            return
+        }
+        #endif
+        do {
+            folders = try await session.folderNames().filter { $0.key != 0 }
+            folderID = folders[1] != nil ? 1 : folders.keys.sorted().first
+            if folderID == nil { error = "Nessuna cartella disponibile" }
+        } catch { self.error = "Impossibile caricare le cartelle" }
+    }
+
+    @MainActor private func add() async {
+        guard let folderID else { return }
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-search-editions") &&
+            !ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout") {
+            completed("Copia aggiunta", disco.title, folders[folderID])
+            dismiss()
+            return
+        }
+        #endif
+        let result = await session.addCopy(releaseID: disco.id, folderID: folderID)
+        switch result {
+        case .added(_, let previousCount):
+            let title = previousCount == 0 ? "Copia aggiunta" : (previousCount == 1 ? "Seconda copia aggiunta" : "Altra copia aggiunta")
+            let message = [disco.title, edition, catalog, folders[folderID] ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+            completed(title, message, folders[folderID]); dismiss()
+        case .found, .uncertain: error = nil
+        case .unavailable: error = "Impossibile verificare le copie. Riprova."
+        }
+    }
+
+    @MainActor private func reconcile() async {
+        switch await session.reconcileCopy(releaseID: disco.id) {
+        case .found(let id): foundInstance = id
+        case .added:
+            completed("Copia aggiunta", disco.title, nil); dismiss()
+        case .uncertain, .unavailable:
+            error = "Non è possibile confermare l’aggiunta. Controlla le copie su Discogs."
+        }
+    }
+}
+
+struct VersioniDiscogs: View {
+    let masterID: Int
+    let title: String
+    let artist: String
+    @ObservedObject var session: DiscogsSession
+    var onSearchAgain: (() -> Void)? = nil
+    var onReturnToResults: (() -> Void)? = nil
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
+    @State private var versions: [DiscogsClient.VersionsPage.Version] = []
+    @State private var page = 0
+    @State private var pages = 1
+    @State private var loading = false
+    @State private var error = false
+
+    var body: some View {
+        List {
+            if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
+                Button(action: onReturnToResults) { Label("Ai risultati", systemImage: "chevron.left") }
+                    .foregroundStyle(ciliegia)
+                    .listRowBackground(carta)
+            }
+            ForEach(versions) { version in
+                NavigationLink {
+                    DettaglioView(disco: Disco(id: version.id, instanceID: nil, title: version.title ?? title,
+                        artist: artist, format: version.displayFormat, code: version.catno ?? "",
+                        cover: version.thumb ?? "", year: Int(version.released ?? "") ?? 0,
+                        label: version.label), session: session, onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults)
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(version.title ?? title)
+                        Text([version.displayFormat, version.released, version.country, version.label, version.catno]
+                            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if session.copies.contains(where: { $0.id == version.id }) {
+                            Text("In collezione").font(.caption).foregroundStyle(ciliegia)
+                        }
+                        if session.wantedIDs?.contains(version.id) == true {
+                            Text("In wishlist").font(.caption).foregroundStyle(ciliegia)
+                        }
+                        if session.incomplete || session.loading || session.wantedIDs == nil {
+                            Text("Stato della raccolta non completo").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.padding(.vertical, 4)
+                }
+                .listRowBackground(carta)
+            }
+            if loading { ProgressView("Caricamento delle versioni").listRowBackground(carta) }
+            if error { Button("Riprova") { Task { await load() } }.listRowBackground(carta) }
+            if !loading && !error && page < pages {
+                Button("Carica altre versioni") { Task { await load() } }.listRowBackground(carta)
+            }
+            if !loading && !error && page > 0 && versions.isEmpty { Text("Nessuna versione disponibile").listRowBackground(carta) }
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(carta)
+        .navigationTitle("Versioni")
+        .task { if page == 0 { await load() } }
+    }
+
+    @MainActor private func load() async {
+        guard !loading else { return }
+        loading = true; error = false
+        defer { loading = false }
+        do {
+            let response = try await session.versions(masterID: masterID, page: page + 1)
+            var known = Set(versions.map(\.id))
+            versions.append(contentsOf: response.versions.filter { known.insert($0.id).inserted })
+            page = response.pagination.page; pages = response.pagination.pages
+        } catch { self.error = true }
     }
 }
 

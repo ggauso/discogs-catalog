@@ -28,6 +28,10 @@ struct VinileA1App: App {
         if ProcessInfo.processInfo.arguments.contains("--reset-language") {
             UserDefaults.standard.removeObject(forKey: "appLanguage")
         }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-reset-copy-timeout") {
+            UserDefaults.standard.removeObject(forKey: "collection.pending.-1.102")
+            UserDefaults.standard.removeObject(forKey: "collection.added.-1.102")
+        }
         #endif
     }
 
@@ -113,7 +117,7 @@ let inchiostro = Color(red: 0.19, green: 0.15, blue: 0.13)
 private let secondario = Color(red: 0.40, green: 0.35, blue: 0.31)
 let ciliegia = Color(red: 0.51, green: 0.20, blue: 0.17)
 private enum Pannello: String, Identifiable {
-    case ricerca, dettaglio
+    case ricerca, dettaglio, recenti
     var id: Self { self }
 }
 
@@ -211,8 +215,34 @@ struct Collezione: View {
                                 Text(dischi[i].metadata).font(.caption)
                             }
                         }
+                        .listRowBackground(carta)
                     }.searchable(text: $query, prompt: "Artista, titolo o catalogo")
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(carta)
                     .navigationTitle("Cerca nei dischi")
+                } else if panel == .recenti {
+                    let dates = Dictionary(session.copies.compactMap { copy in
+                        copy.date_added.map { (copy.instance_id, $0) }
+                    }, uniquingKeysWith: { first, _ in first })
+                    let indices = dischi.indices.filter { dischi[$0].instanceID.flatMap { dates[$0] } != nil }
+                        .sorted { (dates[dischi[$0].instanceID!] ?? "") > (dates[dischi[$1].instanceID!] ?? "") }
+                    List(indices, id: \.self) { i in
+                        Button {
+                            scegli(i); pannello = nil
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(dischi[i].title).font(.headline)
+                                Text(dischi[i].artist)
+                                Text(dischi[i].metadata).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        .listRowBackground(carta)
+                    }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .background(carta)
+                    .navigationTitle("Ultimi dischi aggiunti")
                 } else if !dischi.isEmpty {
                     let row = dischi[min(indice, dischi.count - 1)]
                     DettaglioView(disco: row, session: session)
@@ -223,7 +253,7 @@ struct Collezione: View {
                         Button {
                             pannello = nil
                         } label: {
-                            Label(panel == .ricerca ? LocalizedStringKey("Chiudi") : LocalizedStringKey("Alla collezione"),
+                            Label(panel == .dettaglio ? LocalizedStringKey("Alla collezione") : LocalizedStringKey("Chiudi"),
                                   systemImage: "chevron.left")
                         }
                     }
@@ -256,6 +286,11 @@ struct Collezione: View {
                     Spacer()
                     Text("\(dischi.count) copie").monospacedDigit()
                 }.font(.subheadline).foregroundStyle(secondario)
+                if session.copies.contains(where: { $0.date_added != nil }) {
+                    Button("Ultimi dischi aggiunti") { pannello = .recenti }
+                        .font(.subheadline)
+                        .frame(minHeight: 44)
+                }
                 if !dischi.isEmpty {
                     let current = min(indice, dischi.count - 1)
                     let disco = dischi[current]

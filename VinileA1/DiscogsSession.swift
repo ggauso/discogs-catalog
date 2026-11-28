@@ -9,12 +9,19 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published private(set) var loading = false
     @Published private(set) var progress: (Int, Int)?
     @Published private(set) var incomplete = false
+    @Published private(set) var wantedIDs: Set<Int>?
+    @Published private(set) var wantedMasters: [Int: Int] = [:]
+    @Published private(set) var savingRelease = false
     @Published var error: String?
+    #if DEBUG
+    @Published private var testPendingRevision = 0
+    #endif
 
     private let keychain = DiscogsKeychain()
     private let loginLog = Logger(subsystem: "it.vinilea1.banco", category: "DiscogsLogin")
     private var webSession: ASWebAuthenticationSession?
     private var generation = 0
+    private var wantsRevision = 0
     private var credentials: DiscogsCredentials?
     private var nextPage = 1
 
@@ -83,6 +90,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
 
     func signOut() {
         generation += 1
+        wantsRevision += 1
         webSession?.cancel()
         keychain.remove()
         credentials = nil
@@ -91,16 +99,39 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         nextPage = 1
         progress = nil
         incomplete = false
+        wantedIDs = nil
+        wantedMasters = [:]
         error = nil
         loading = false
     }
 
-    func search(_ query: String) async throws -> [DiscogsClient.SearchPage.Result] {
+    func search(_ query: String, page: Int = 1) async throws -> DiscogsClient.SearchPage {
         guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        return try await DiscogsClient(oauth: oauth, credentials: credentials).search(query).results
+        return try await DiscogsClient(oauth: oauth, credentials: credentials).search(query, page: page)
+    }
+
+    func versions(masterID: Int, page: Int) async throws -> DiscogsClient.VersionsPage {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-versions") {
+            var cd = DiscogsClient.VersionsPage.Version(id: 103, title: "Midnight Blue", format: "Album", label: "Blue Note",
+                catno: "7243 4 95335 2 3", country: "US", released: "1999", thumb: nil)
+            cd.major_formats = ["CD"]
+            return DiscogsClient.VersionsPage(pagination: .init(page: 1, pages: 1, items: 1), versions: [
+                cd
+            ])
+        }
+        #endif
+        guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
+        return try await DiscogsClient(oauth: oauth, credentials: credentials).versions(masterID: masterID, page: page)
     }
 
     func wants() async throws -> [DiscogsClient.WantsPage.Want] {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-wants-race") {
+            try await Task.sleep(nanoseconds: 25_000_000_000)
+            return []
+        }
+        #endif
         guard let credentials, let identity, let oauth else { throw DiscogsClient.Failure.invalidResponse }
         let client = DiscogsClient(oauth: oauth, credentials: credentials)
         var results: [DiscogsClient.WantsPage.Want] = []
@@ -114,7 +145,142 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return results
     }
 
+    func refreshWants() async {
+        let attempt = generation
+        wantsRevision += 1
+        let revision = wantsRevision
+        do {
+            let items = try await wants()
+            guard attempt == generation, revision == wantsRevision else { return }
+            wantedIDs = Set(items.map(\.id))
+            wantedMasters = Dictionary(items.compactMap { item in
+                item.basic_information.master_id.flatMap { $0 > 0 ? (item.id, $0) : nil }
+            }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            guard attempt == generation, revision == wantsRevision else { return }
+            wantedIDs = nil
+            wantedMasters = [:]
+        }
+    }
+
+    typealias AddCopyResult = DiscogsCopyRecovery.Result
+    private var copyRecovery: DiscogsCopyRecovery { DiscogsCopyRecovery(defaults: .standard) }
+
+    func hasPendingCopy(releaseID: Int) -> Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout") {
+            return copyRecovery.hasPending(account: -1, releaseID: releaseID)
+        }
+        #endif
+        guard let identity else { return false }
+        return copyRecovery.hasPending(account: identity.id, releaseID: releaseID)
+    }
+
+    func addCopy(releaseID: Int, folderID: Int) async -> AddCopyResult {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout") {
+            UserDefaults.standard.set([11], forKey: "collection.pending.-1.\(releaseID)")
+            testPendingRevision += 1
+            return .uncertain
+        }
+        #endif
+        guard !savingRelease, let credentials, let identity, let oauth else { return .unavailable }
+        savingRelease = true
+        let attempt = generation
+        defer { savingRelease = false }
+        let result = await copyRecovery.add(client: DiscogsClient(oauth: oauth, credentials: credentials),
+            username: identity.username, account: identity.id, releaseID: releaseID, folderID: folderID,
+            maySubmit: { self.generation == attempt })
+        if case .added = result { await refreshAfterWrite(attempt: attempt) }
+        return result
+    }
+
+    func reconcileCopy(releaseID: Int) async -> AddCopyResult {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout"), copyRecovery.hasPending(account: -1, releaseID: releaseID) {
+            return .found(12345)
+        }
+        #endif
+        guard !savingRelease, let credentials, let identity, let oauth else { return .unavailable }
+        savingRelease = true
+        let attempt = generation
+        defer { savingRelease = false }
+        let result = await copyRecovery.reconcile(client: DiscogsClient(oauth: oauth, credentials: credentials),
+            username: identity.username, account: identity.id, releaseID: releaseID)
+        guard attempt == generation else { return .unavailable }
+        return result
+    }
+
+    func confirmReconciledCopy(releaseID: Int, instanceID: Int) async {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout") {
+            copyRecovery.confirm(account: -1, releaseID: releaseID, instanceID: instanceID)
+            testPendingRevision += 1
+            return
+        }
+        #endif
+        guard let identity else { return }
+        let attempt = generation
+        copyRecovery.confirm(account: identity.id, releaseID: releaseID, instanceID: instanceID)
+        await refreshAfterWrite(attempt: attempt)
+    }
+
+    func clearPendingAfterUserCheck(releaseID: Int) {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-copy-timeout") {
+            copyRecovery.clear(account: -1, releaseID: releaseID)
+            testPendingRevision += 1
+            return
+        }
+        #endif
+        guard let identity else { return }
+        copyRecovery.clear(account: identity.id, releaseID: releaseID)
+        objectWillChange.send()
+    }
+
+    func addWant(releaseID: Int) async -> Bool {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-search-editions") {
+            wantsRevision += 1
+            wantedIDs = (wantedIDs ?? []).union([releaseID])
+            return true
+        }
+        #endif
+        guard !savingRelease, let credentials, let identity, let oauth else { return false }
+        savingRelease = true
+        let attempt = generation
+        wantsRevision += 1
+        defer { savingRelease = false }
+        do {
+            _ = try await DiscogsClient(oauth: oauth, credentials: credentials).addWant(username: identity.username, releaseID: releaseID)
+            guard attempt == generation else { return false }
+            await refreshWants()
+            return attempt == generation
+        } catch {
+            guard attempt == generation else { return false }
+            wantsRevision += 1
+            wantedIDs = nil
+            wantedMasters = [:]
+            return false
+        }
+    }
+
     func release(id: Int) async throws -> DiscogsClient.Release {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-versions") {
+            let isCD = id == 103
+            let isMono = id == 101
+            let fixtureMasterID = ProcessInfo.processInfo.arguments.contains("--ui-test-no-master") ? 0 : 99
+            let payload: [String: Any] = [
+                "id": id, "master_id": fixtureMasterID, "title": "Midnight Blue", "artists": [["name": "Kenny Burrell"]],
+                "year": isCD ? 1999 : 1963, "country": "US",
+                "formats": [["name": isCD ? "CD" : "Vinyl", "descriptions": isCD ? ["Album"] : ["LP", isMono ? "Mono" : "Stereo"]]],
+                "labels": [["name": "Blue Note", "catno": isCD ? "7243 4 95335 2 3" : (isMono ? "BLP 4123" : "BST 84123")]],
+                "tracklist": [["position": "1", "title": "Chitlins Con Carne"]]
+            ]
+            return try JSONDecoder().decode(DiscogsClient.Release.self, from: JSONSerialization.data(withJSONObject: payload))
+        }
+        #endif
         guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
         return try await DiscogsClient(oauth: oauth, credentials: credentials).release(id: id)
     }
@@ -139,6 +305,14 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         let attempt = generation
         defer { if attempt == generation { loading = false } }
         await loadCollection()
+    }
+
+    private func refreshAfterWrite(attempt: Int) async {
+        while loading && generation == attempt && !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        guard generation == attempt, !Task.isCancelled else { return }
+        await refresh()
     }
 
     private func connect(_ credentials: DiscogsCredentials, oauth: DiscogsOAuth) async {
@@ -594,66 +768,231 @@ private struct BarraLaterale: View {
 struct CercaDiscogs: View {
     @ObservedObject var session: DiscogsSession
     @State private var query = ""
+    @State private var submitted = ""
     @State private var results: [DiscogsClient.SearchPage.Result] = []
     @State private var selected: Int?
+    @State private var page = 0
+    @State private var pages = 0
     @State private var loading = false
-    @State private var searched = false
     @State private var error: String?
+    @State private var requestID = UUID()
+    @State private var navigationIdentity = UUID()
+    @State private var detailIdentity = UUID()
+    @State private var recent: [String] = []
+    #if DEBUG
+    @State private var testPageTwoAttempts = 0
+    #endif
+
+    private var recentKey: String { "search.recent.\(session.identity?.id ?? 0)" }
 
     var body: some View {
         NavigationSplitView {
             List(selection: $selected) {
-                if loading { ProgressView("Ricerca su Discogs") }
-                if let error { Text(LocalizedStringKey(error)) }
-                if searched && !loading && error == nil && results.isEmpty { Text("Nessuna edizione trovata") }
-                ForEach(results) { result in
-                    NavigationLink(value: result.id) {
-                        VStack(alignment: .leading) {
-                            Text(result.title)
-                            Text([result.year ?? "", result.catno ?? "", (result.format ?? []).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                if submitted.isEmpty && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !recent.isEmpty {
+                    Section("Ricerche recenti") {
+                        ForEach(recent, id: \.self) { term in
+                            Button { query = term; startSearch() } label: {
+                                Label(term, systemImage: "clock.arrow.circlepath")
+                            }
                         }
                     }
+                    .listRowBackground(carta)
                 }
+                if loading && results.isEmpty { ProgressView("Ricerca su Discogs").listRowBackground(carta) }
+                if let error {
+                    Text(LocalizedStringKey(error)).listRowBackground(carta)
+                    Button("Riprova") { Task { await loadPage(page == 0 ? 1 : page + 1, id: requestID) } }.listRowBackground(carta)
+                }
+                if !submitted.isEmpty && !loading && error == nil && results.isEmpty {
+                    Text("Nessuna edizione trovata").listRowBackground(carta)
+                }
+                if !results.isEmpty && (session.incomplete || session.loading || session.wantedIDs == nil) {
+                    Text("Stato della raccolta non completo").font(.footnote).foregroundStyle(.secondary).listRowBackground(carta)
+                }
+                ForEach(results) { result in
+                    NavigationLink(value: result.id) {
+                        SearchResultRow(result: result, copies: session.copies.filter { $0.id == result.id }.count,
+                                        wanted: session.wantedIDs.map { $0.contains(result.id) },
+                                        otherOwned: result.master_id.map { master in master > 0 && session.copies.contains { $0.id != result.id && $0.basic_information.master_id == master } } ?? false,
+                                        otherWanted: result.master_id.map { master in master > 0 && session.wantedMasters.contains { $0.key != result.id && $0.value == master } } ?? false,
+                                        statusComplete: !session.incomplete && !session.loading && session.wantedIDs != nil)
+                    }
+                    .listRowBackground(carta)
+                }
+                if page > 0 && page < pages && error == nil {
+                    Button("Carica altri risultati") { Task { await loadPage(page + 1, id: requestID) } }
+                        .disabled(loading)
+                        .listRowBackground(carta)
+                }
+                if loading && !results.isEmpty { ProgressView().listRowBackground(carta) }
             }
             .navigationTitle("Cerca su Discogs")
-            .searchable(text: $query, prompt: "Artista, titolo o catalogo")
-            .onSubmit(of: .search) { Task { await search() } }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(carta)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Artista, titolo o catalogo")
+            .onSubmit(of: .search) { startSearch() }
+            .onChange(of: query) { _, value in
+                let edited = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                let hasActiveContent = !submitted.isEmpty || !results.isEmpty || selected != nil || loading || error != nil
+                if edited != submitted && hasActiveContent {
+                    requestID = UUID(); submitted = ""; results = []; selected = nil
+                    page = 0; pages = 0; error = nil; loading = false
+                    detailIdentity = UUID()
+                }
+            }
             .navigationSplitViewColumnWidth(min: 320, ideal: 440, max: 500)
         } detail: {
-            if let result = results.first(where: { $0.id == selected }) {
-                DettaglioView(disco: Disco(id: result.id, instanceID: nil, title: result.title,
-                    artist: "", format: (result.format ?? []).joined(separator: ", "),
-                    code: result.catno ?? "", cover: result.cover_image ?? "", year: Int(result.year ?? "") ?? 0), session: session)
-            } else {
-                ContentUnavailableView("Seleziona un’edizione", systemImage: "opticaldisc")
+            NavigationStack {
+                if let result = results.first(where: { $0.id == selected }) {
+                    DettaglioView(disco: result.disco, session: session, searchMasterID: result.master_id,
+                        onSearchAgain: { query = ""; selected = nil; navigationIdentity = UUID() },
+                        onReturnToResults: { selected = nil; navigationIdentity = UUID() })
+                } else {
+                    ContentUnavailableView("Seleziona un’edizione", systemImage: "opticaldisc")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(carta)
+                }
             }
+            .id(detailIdentity)
         }
         .navigationSplitViewStyle(.balanced)
+        .id(navigationIdentity)
+        .task(id: session.identity?.id) {
+            recent = UserDefaults.standard.stringArray(forKey: recentKey) ?? []
+            await session.refreshWants()
+        }
     }
 
-    @MainActor private func search() async {
+    private func startSearch() {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
-        loading = true; error = nil; searched = true
-        defer { loading = false }
+        submitted = term
+        recent.removeAll { $0.localizedCaseInsensitiveCompare(term) == .orderedSame }
+        recent.insert(term, at: 0)
+        recent = Array(recent.prefix(10))
+        UserDefaults.standard.set(recent, forKey: recentKey)
+        results = []; selected = nil; page = 0; pages = 0; error = nil; loading = false
+        #if DEBUG
+        testPageTwoAttempts = 0
+        #endif
+        requestID = UUID()
+        let id = requestID
+        Task { await loadPage(1, id: id) }
+    }
+
+    @MainActor private func loadPage(_ requestedPage: Int, id: UUID) async {
+        guard id == requestID, !loading else { return }
+        loading = true; error = nil
+        defer { if id == requestID { loading = false } }
         do {
             #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-search-pages") {
+                if requestedPage == 2 && testPageTwoAttempts == 0 {
+                    testPageTwoAttempts += 1
+                    throw URLError(.networkConnectionLost)
+                }
+                let first = DiscogsClient.SearchPage.Result(id: 401, title: "Prima stampa", master_id: nil,
+                    year: "1963", format: ["LP"], catno: "BLP 4123", cover_image: nil)
+                let second = DiscogsClient.SearchPage.Result(id: 402, title: "Seconda stampa", master_id: nil,
+                    year: "1966", format: ["LP"], catno: "BST 84123", cover_image: nil)
+                let response = DiscogsClient.SearchPage(pagination: .init(page: requestedPage, pages: 2, items: 2),
+                    results: requestedPage == 1 ? [first] : [first, second, second])
+                appendPage(response, requestedPage: requestedPage)
+                return
+            }
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-search-race") {
+                let term = submitted
+                if term == "Slow" { try await Task.sleep(nanoseconds: 8_000_000_000) }
+                guard id == requestID else { return }
+                results = [DiscogsClient.SearchPage.Result(id: term == "Slow" ? 301 : 302,
+                    title: term == "Slow" ? "Slow Album" : "Fast Album", master_id: nil,
+                    year: "1963", format: ["LP"], catno: term == "Slow" ? "SLOW" : "FAST", cover_image: nil)]
+                page = 1; pages = 1
+                return
+            }
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-search-editions") {
+                let noSearchMaster = ProcessInfo.processInfo.arguments.contains("--ui-test-master-zero") || ProcessInfo.processInfo.arguments.contains("--ui-test-no-master")
+                let fixtureMasterID = noSearchMaster ? 0 : 99
+                var mono = DiscogsClient.SearchPage.Result(id: 101, title: "Kenny Burrell - Midnight Blue", master_id: fixtureMasterID,
+                    year: "1963", format: ["Vinyl", "LP", "Mono"], catno: "BLP 4123", cover_image: nil)
+                mono.country = "US"; mono.label = ["Blue Note"]
+                var stereo = DiscogsClient.SearchPage.Result(id: 102, title: "Kenny Burrell - Midnight Blue", master_id: fixtureMasterID,
+                    year: "1963", format: ["Vinyl", "LP", "Stereo"], catno: "BST 84123", cover_image: nil)
+                stereo.country = "US"; stereo.label = ["Blue Note"]
+                results = [mono, stereo]; page = 1; pages = 1
+                return
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-banco"),
                let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json"),
                let data = try? Data(contentsOf: url),
                let discs = try? JSONDecoder().decode([Disco].self, from: data) {
-                results = discs.filter { ($0.title + " " + $0.artist + " " + $0.code).localizedStandardContains(term) }
+                results = discs.filter { ($0.title + " " + $0.artist + " " + $0.code).localizedStandardContains(submitted) }
                     .map { DiscogsClient.SearchPage.Result(id: $0.id, title: $0.title, master_id: nil,
                         year: String($0.year), format: [$0.format], catno: $0.code, cover_image: $0.cover) }
-                selected = nil
+                page = 1; pages = 1
                 return
             }
             #endif
-            let found = try await session.search(term)
-            results = found
-            if !found.contains(where: { $0.id == selected }) { selected = nil }
-        } catch { self.error = "Impossibile cercare su Discogs. Riprova." }
+            let response = try await session.search(submitted, page: requestedPage)
+            guard id == requestID else { return }
+            appendPage(response, requestedPage: requestedPage)
+        } catch {
+            guard id == requestID else { return }
+            self.error = "Impossibile cercare su Discogs. Riprova."
+        }
+    }
+
+    private func appendPage(_ response: DiscogsClient.SearchPage, requestedPage: Int) {
+        var known = Set(results.map(\.id))
+        results.append(contentsOf: response.results.filter {
+            ($0.type == nil || $0.type == "release") && known.insert($0.id).inserted
+        })
+        page = response.pagination?.page ?? requestedPage
+        pages = response.pagination?.pages ?? requestedPage
+    }
+}
+
+extension DiscogsClient.SearchPage.Result {
+    var disco: Disco {
+        let parts = title.components(separatedBy: " - ")
+        return Disco(id: id, instanceID: nil,
+                     title: parts.count > 1 ? parts.dropFirst().joined(separator: " - ") : title,
+                     artist: parts.count > 1 ? parts[0] : "", format: (format ?? []).joined(separator: ", "),
+                     code: catno ?? "", cover: cover_image ?? "", year: Int(year ?? "") ?? 0,
+                     label: (label ?? []).joined(separator: ", "))
+    }
+}
+
+struct SearchResultRow: View {
+    let result: DiscogsClient.SearchPage.Result
+    let copies: Int
+    let wanted: Bool?
+    let otherOwned: Bool
+    let otherWanted: Bool
+    let statusComplete: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            AsyncImage(url: URL(string: result.cover_image ?? "")) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() }
+                else { Rectangle().fill(Color.secondary.opacity(0.12)).overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary)) }
+            }
+            .frame(width: 56, height: 56).clipped().accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(result.title).font(.body)
+                Text([result.year ?? "", result.country ?? "", (result.format ?? []).joined(separator: ", "), result.catno ?? ""]
+                    .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+                if copies > 0 { Text("In collezione").font(.caption).foregroundStyle(ciliegia) }
+                if wanted == true { Text("In wishlist").font(.caption).foregroundStyle(ciliegia) }
+                if statusComplete && copies == 0 && wanted == false {
+                    Text("Stampa fuori collezione e wishlist").font(.caption).foregroundStyle(.secondary)
+                }
+                if otherOwned { Text("Altra edizione in collezione").font(.caption).foregroundStyle(.secondary) }
+                if otherWanted { Text("Altra edizione in wishlist").font(.caption).foregroundStyle(.secondary) }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -668,9 +1007,12 @@ struct WishlistDiscogs: View {
     var body: some View {
         NavigationSplitView {
             List(selection: $selected) {
-                if loading { ProgressView("Caricamento della wishlist") }
-                if let error { Text(LocalizedStringKey(error)); Button("Riprova") { Task { await load() } } }
-                if loaded && wants.isEmpty && error == nil { Text("La wishlist è vuota") }
+                if loading { ProgressView("Caricamento della wishlist").listRowBackground(carta) }
+                if let error {
+                    Text(LocalizedStringKey(error)).listRowBackground(carta)
+                    Button("Riprova") { Task { await load() } }.listRowBackground(carta)
+                }
+                if loaded && wants.isEmpty && error == nil { Text("La wishlist è vuota").listRowBackground(carta) }
                 ForEach(wants) { want in
                     let info = want.basic_information
                     NavigationLink(value: want.id) {
@@ -679,8 +1021,12 @@ struct WishlistDiscogs: View {
                             Text((info.artists ?? []).map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    .listRowBackground(carta)
                 }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(carta)
             .navigationTitle("Wishlist").refreshable { await load() }
             .navigationSplitViewColumnWidth(min: 320, ideal: 440, max: 500)
         } detail: {
@@ -693,10 +1039,12 @@ struct WishlistDiscogs: View {
                     cover: info.cover_image ?? "", year: info.year ?? 0), session: session)
             } else {
                 ContentUnavailableView("Seleziona un’edizione", systemImage: "opticaldisc")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(carta)
             }
         }
         .navigationSplitViewStyle(.balanced)
         .task { if !loaded { await load() } }
+        .onChange(of: session.wantedIDs) { _, _ in Task { await load() } }
     }
     @MainActor private func load() async {
         loading = true; error = nil
