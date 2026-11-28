@@ -278,15 +278,19 @@ struct DiscogsRoot: View {
                             Collezione(dischi: discs, indice: $indice).environmentObject(session)
                         }
                     }
+                    .modifier(VisibilitaBarraSistema())
                     .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
                     CercaDiscogs(session: session)
+                        .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
                     WishlistDiscogs(session: session)
+                        .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
                     ProfileView(username: identity.username, count: session.copies.count,
                                 incomplete: session.incomplete, loading: session.loading,
                                 refresh: { Task { await session.refresh() } },
                                 signOut: { confirmSignOut = true })
+                        .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
                 }
                 .modifier(NavigazioneAdattiva(selection: $section))
@@ -494,19 +498,43 @@ enum Sezione: String, CaseIterable {
     }
 }
 
+private struct NavigazioneLateraleKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var navigazioneLaterale: Bool {
+        get { self[NavigazioneLateraleKey.self] }
+        set { self[NavigazioneLateraleKey.self] = newValue }
+    }
+}
+
+struct VisibilitaBarraSistema: ViewModifier {
+    @Environment(\.navigazioneLaterale) private var laterale
+
+    func body(content: Content) -> some View {
+        content.toolbar(laterale ? .hidden : .visible, for: .tabBar)
+    }
+}
+
 struct NavigazioneAdattiva: ViewModifier {
     @Binding var selection: Sezione
 
     func body(content: Content) -> some View {
         GeometryReader { geometry in
-            let sideNavigation = geometry.size.width >= 430 && geometry.size.height < 750
-            content
-                .toolbar(sideNavigation ? .hidden : .visible, for: .tabBar)
-                .safeAreaInset(edge: .trailing, spacing: 0) {
-                    if sideNavigation { BarraLaterale(selection: $selection) }
+            let fullWidth = geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing
+            let sideNavigation = fullWidth >= 430 && geometry.size.height < 750
+            if sideNavigation {
+                HStack(spacing: 0) {
+                    content
+                        .environment(\.navigazioneLaterale, true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    BarraLaterale(selection: $selection)
                 }
+            } else {
+                content.environment(\.navigazioneLaterale, false)
+            }
         }
-        .ignoresSafeArea(.container, edges: .trailing)
     }
 }
 

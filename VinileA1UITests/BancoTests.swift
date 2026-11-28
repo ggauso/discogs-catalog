@@ -5,6 +5,28 @@ final class BancoTests: XCTestCase {
         let sidebar = app.buttons["side-nav-\(section)"]
         return sidebar.exists ? sidebar : app.buttons[label]
     }
+
+    func testOpenDuoSidebarChangesSections() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        guard app.windows.firstMatch.frame.width > 700 else {
+            throw XCTSkip("Richiede il Banco e il dettaglio affiancati sul Duo aperto")
+        }
+        let search = app.buttons["side-nav-Cerca"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        func touch(_ button: XCUIElement) {
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        touch(search)
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 8))
+        touch(app.buttons["side-nav-Wishlist"])
+        XCTAssertTrue(app.staticTexts["The African Beat"].firstMatch.waitForExistence(timeout: 8))
+        touch(app.buttons["side-nav-Profilo"])
+        XCTAssertTrue(app.buttons["languagePicker"].waitForExistence(timeout: 8))
+        touch(app.buttons["side-nav-Collezione"])
+        XCTAssertTrue(app.buttons["Blue Lights (Volume 1)"].waitForExistence(timeout: 8))
+    }
     func testAppCanSaveAndReadKeychainCredentials() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-keychain"]
