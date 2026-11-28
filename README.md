@@ -16,14 +16,14 @@ Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test 
 
 ## Roadmap
 
-| Stage | What collectors can do |
-| --- | --- |
-| In development | Sign in with Discogs, browse collection copies in the 3D jukebox, search the catalog, read the wishlist, and open release details. |
-| First release · Personal collection | Sign in with Discogs and sync the full collection, including copies outside custom folders. Browse by cover or jump to a specific pressing. Open its tracklist and copy notes directly from the cabinet. Manage the account, preferred music service, and dark appearance from the profile. |
-| First release · Discovery and wishlist | Compare pressings in the Discogs catalog and add the chosen edition to the collection or wishlist. When buying a wanted pressing, record one copy and remove the wish. If removal fails, retry it without adding a second copy. |
-| First release · Listening | Attach an Apple Music or Spotify album or playlist to a specific release. Keep that link when the record moves from the wishlist to the collection. |
-| Later | Scan a barcode to find candidate pressings. Review suggested streaming matches when an album has several digital editions. |
+| Stage | Current state | Remaining work |
+| --- | --- | --- |
+| Discogs account and collection | OAuth sign-in, session restoration, collection browsing and release details are implemented. A real account with 41 copies has been exercised. | Verify account switching, private collections, interrupted multi-page sync, error recovery and credential protection before release. |
+| Jukebox and copy details | The 3D Banco displays Discogs copies; local search, tracklists and copy notes are available. Automated browsing tests passed on iPhone 17 and Duo simulators. | Verify two copies of one release with different notes, missing images, long titles, accessibility and the Duo-specific layout. |
+| Discovery and wishlist | Initial Discogs catalog search and paginated wishlist reading are implemented; the wishlist has been viewed with a real account. | Verify catalog search with real data, compare pressings, add records and wishes, and recover safely from interrupted purchases. |
+| Listening | Manual Apple Music and Spotify links can be stored locally by account and release. | Verify the complete link flow, account isolation and continuity after a wishlist purchase; add a preferred service. |
+| Appearance and later features | Light appearance is in use. | Add dark appearance, barcode scanning and streaming suggestions; assess advanced copy editing and browsing. |
 
 Advanced copy editing, folder management, and browsing artist discographies or label catalogs are under consideration.
 
-**iPhone Duo design study.** Two prototype flows explore switching displays. When browsing at home, opening the phone shows the tracklist beside the Banco. Closing it returns to the same selected copy. In a shop, opening the phone keeps search results beside the selected pressing. Closing it during a purchase keeps the pressing and destination folder ready for confirmation. The purchase is simulated. Release timing is open while we assess whether the tracklist helps collectors choose a record and test readability and one-handed use on the device.
+**iPhone Duo design study.** The desktop Figma file contains flows for switching displays. When browsing at home, opening the phone shows the tracklist beside the Banco. Closing it returns to the same selected copy. In a shop, opening the phone keeps search results beside the selected pressing. Closing it during a purchase keeps the pressing and destination folder ready for confirmation. The purchase is simulated. Release timing is open while we assess whether the tracklist helps collectors choose a record and test readability and one-handed use on the device.
