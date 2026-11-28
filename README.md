@@ -2,24 +2,29 @@
 
 Vinile A1 is an iPhone project for browsing a personal record collection through a 1970s-style jukebox. Its 3D cabinet, the **Banco**, shows two album sleeves side by side. Swipe a sleeve to browse, drag the cabinet to rotate it, or tap the selected cover to inspect the release.
 
-## Try the prototype
+## Run the development build
 
-The SwiftUI app renders the Banco in SceneKit and opens with a bundled catalog of 300 sample releases. You can search by artist, title, or catalog number, pick a record at random, and open its release page on Discogs. The interface is in Italian. You can run it without a Discogs account or API credentials.
+The app signs in to Discogs using OAuth and loads the account’s collection into the 3D Banco. The build can search the loaded collection and the Discogs catalog, read the wishlist, open release details and copy notes, and store listening links on this device. Adding releases and managing wishlist purchases remain in development.
 
-1. Open [VinileA1.xcodeproj](VinileA1.xcodeproj) in Xcode on macOS.
-2. Select the **VinileA1** scheme and an iPhone simulator running iOS 17 or later.
-3. Press **⌘R** to run. Start with *Blue Lights (Volume 1)* and swipe the sleeve to see *The African Beat*. Tap **Cerca** to jump to a release elsewhere in the catalog.
+1. Create a local file named `Discogs.env` in the project directory with `DISCOGS_CONSUMER_KEY=...` and `DISCOGS_CONSUMER_SECRET=...` from your registered Discogs application. Git excludes this file.
+2. Open [VinileA1.xcodeproj](VinileA1.xcodeproj) in Xcode, select the **VinileA1** scheme and an iPhone simulator running iOS 17 or later.
+3. Run the app and choose **Sign in with Discogs** (or **Accedi con Discogs** in Italian). Sign in and authorize the registered app on Discogs.
 
-Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift) on the selected simulator. The project has been tested with Xcode 26.1.1 on an iPhone 17 simulator running iOS 26.1.
+For simulator builds, leave code signing enabled. Disabling signing can prevent the simulator Keychain from saving the Discogs session after authorization. The development build includes the application credentials in its bundle. Decide how to protect the consumer secret before distributing the app.
+
+Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test launches an isolated catalog fixture to exercise the existing Banco interactions.
 
 ## Roadmap
 
-| Stage | What collectors can do |
-| --- | --- |
-| Available in the prototype | Browse the 3D jukebox, search 300 sample releases by artist, title, or catalog number, and open a release on Discogs. |
-| First release · Personal collection | Sign in with Discogs and sync the full collection, including copies outside custom folders. Browse by cover or jump to a specific pressing. Open its tracklist and copy notes directly from the cabinet. Manage the account, preferred music service, and dark appearance from the profile. |
-| First release · Discovery and wishlist | Search the Discogs catalog beyond the personal collection. Compare pressings, add the right edition to the collection or wishlist, and move a wanted pressing into the collection when acquired. |
-| First release · Listening | Attach an Apple Music or Spotify album or playlist to a specific release. Keep that link when the record moves from the wishlist to the collection. |
-| Later | Scan a barcode to find candidate pressings. Review suggested streaming matches when an album has several digital editions. |
+| Stage | Current state | Remaining work |
+| --- | --- | --- |
+| Language | Italian and English are available. The app follows the device language by default, falls back to English for unsupported languages, and lets you choose in Profile. | Verify the complete flow with a real account and VoiceOver. |
+| Discogs account and collection | OAuth sign-in, session restoration, collection browsing and release details are implemented. A real account with 41 copies has been exercised. | Verify account switching, private collections, interrupted multi-page sync, error recovery and credential protection before release. |
+| Jukebox and copy details | The 3D Banco displays Discogs copies; local search, tracklists and copy notes are available. Automated browsing tests passed on iPhone 17 and Duo simulators. | Verify two copies of one release with different notes, missing images, long titles, accessibility and the Duo-specific layout. |
+| Discovery and wishlist | Initial Discogs catalog search and paginated wishlist reading are implemented; the wishlist has been viewed with a real account. | Verify catalog search with real data, compare pressings, add records and wishes, and recover safely from interrupted purchases. |
+| Listening | Manual Apple Music and Spotify links can be stored locally by account and release. | Verify the complete link flow, account isolation and continuity after a wishlist purchase; add a preferred service. |
+| Appearance and later features | Light appearance is in use. | Add dark appearance, barcode scanning and streaming suggestions; assess advanced copy editing and browsing. |
 
 Advanced copy editing, folder management, and browsing artist discographies or label catalogs are under consideration.
+
+**iPhone Duo.** The app adapts the Banco, release details, search and wishlist to the open display and keeps navigation on the right edge in both display configurations. Simulator checks with local fixture data cover selection and display changes; the user has also signed in on Duo. The Figma study includes purchase and recovery flows that have not yet been implemented. Readability and one-handed use still need testing on a physical device.
