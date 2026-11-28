@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11111111111111111111114 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111115 /* Localizable.xcstrings */; };
+		A11111111111111111111112 /* DettaglioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111113 /* DettaglioView.swift */; };
+		A11111111111111111111108 /* DiscogsOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111109 /* DiscogsOAuthTests.swift */; };
+		A11111111111111111111110 /* DiscogsOAuth.swift in Test Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111104 /* DiscogsOAuth.swift */; };
+		A11111111111111111111111 /* DiscogsClient.swift in Test Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111102 /* DiscogsClient.swift */; };
+		A11111111111111111111105 /* DiscogsSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111106 /* DiscogsSession.swift */; };
+		A11111111111111111111103 /* DiscogsOAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111104 /* DiscogsOAuth.swift */; };
+		A11111111111111111111101 /* DiscogsClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111102 /* DiscogsClient.swift */; };
 		C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D42D33057AD548D2AF5B9001 /* Assets.xcassets */; };
 		3DCAF8459C90F0311A3FF50A /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D56CEF59E315D1EC877EE8A8 /* Foundation.framework */; };
 		42C12258E2A80BE66EB6349E /* BancoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E30B1BF903E1E4ECA9A5354E /* BancoTests.swift */; };
@@ -30,6 +38,13 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11111111111111111111115 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		A11111111111111111111113 /* DettaglioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DettaglioView.swift; sourceTree = "<group>"; };
+		A11111111111111111111109 /* DiscogsOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsOAuthTests.swift; sourceTree = "<group>"; };
+		A11111111111111111111107 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		A11111111111111111111106 /* DiscogsSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsSession.swift; sourceTree = "<group>"; };
+		A11111111111111111111104 /* DiscogsOAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsOAuth.swift; sourceTree = "<group>"; };
+		A11111111111111111111102 /* DiscogsClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsClient.swift; sourceTree = "<group>"; };
 		D42D33057AD548D2AF5B9001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		2B92024073FA8FF49DEF01C0 /* Covers */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = Covers; sourceTree = "<group>"; };
 		460CDFDC6B38F10EFF924925 /* Studio.exr */ = {isa = PBXFileReference; includeInIndex = 1; path = Studio.exr; sourceTree = "<group>"; };
@@ -85,8 +100,14 @@
 		83E9C172DC0C15B88E7485EB /* VinileA1 */ = {
 			isa = PBXGroup;
 			children = (
+				A11111111111111111111115 /* Localizable.xcstrings */,
 				D42D33057AD548D2AF5B9001 /* Assets.xcassets */,
 				BE9E55EE008AC356AC0FC707 /* BancoView.swift */,
+				A11111111111111111111102 /* DiscogsClient.swift */,
+				A11111111111111111111104 /* DiscogsOAuth.swift */,
+				A11111111111111111111106 /* DiscogsSession.swift */,
+				A11111111111111111111113 /* DettaglioView.swift */,
+				A11111111111111111111107 /* Config.xcconfig */,
 				4DB1C96C9398478556C0645A /* VinileA1App.swift */,
 				C6FBB16E25BEC8B06C19B81C /* Resources */,
 			);
@@ -98,6 +119,7 @@
 			isa = PBXGroup;
 			children = (
 				E30B1BF903E1E4ECA9A5354E /* BancoTests.swift */,
+				A11111111111111111111109 /* DiscogsOAuthTests.swift */,
 			);
 			name = VinileA1UITests;
 			path = VinileA1UITests;
@@ -184,6 +206,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				it,
 				Base,
 			);
 			mainGroup = 1650A36BDC5ED209514F6409;
@@ -211,6 +234,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A11111111111111111111114 /* Localizable.xcstrings in Resources */,
 				C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */,
 				8D4C9C6F94BF2A3440E4D7DA /* Banco.usdz in Resources */,
 				56B74466DAEBEF2B9BF47901 /* Catalogo.json in Resources */,
@@ -227,6 +251,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				AD5FCF96E695F0B91E77EA32 /* BancoView.swift in Sources */,
+				A11111111111111111111101 /* DiscogsClient.swift in Sources */,
+				A11111111111111111111103 /* DiscogsOAuth.swift in Sources */,
+				A11111111111111111111105 /* DiscogsSession.swift in Sources */,
+				A11111111111111111111112 /* DettaglioView.swift in Sources */,
 				496489E6CE1D277738D07B11 /* VinileA1App.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -236,6 +264,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				42C12258E2A80BE66EB6349E /* BancoTests.swift in Sources */,
+				A11111111111111111111108 /* DiscogsOAuthTests.swift in Sources */,
+				A11111111111111111111110 /* DiscogsOAuth.swift in Test Sources */,
+				A11111111111111111111111 /* DiscogsClient.swift in Test Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -253,15 +284,17 @@
 /* Begin XCBuildConfiguration section */
 		16CF8D4478E2C9A28B8E02C9 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A11111111111111111111107 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Vinile A1";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VinileA1/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1;
@@ -276,15 +309,17 @@
 		};
 		23868E0B850A5860AB4A5E35 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = A11111111111111111111107 /* Config.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "Vinile A1";
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = VinileA1/Info.plist;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 				MARKETING_VERSION = 0.1;

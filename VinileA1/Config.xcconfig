@@ -1,0 +1,2 @@
+// Local developer credentials live outside version control.
+#include? "../Discogs.env"
