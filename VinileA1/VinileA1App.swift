@@ -2,10 +2,12 @@ import SwiftUI
 
 struct Disco: Decodable, Identifiable {
     let id: Int
+    let instanceID: Int?
     let title, artist, format, code, cover: String
     let year: Int
+    var label: String? = nil
     var metadata: String {
-        [year > 0 ? String(year) : "", format, code].filter { !$0.isEmpty }.joined(separator: " · ")
+        [label ?? (year > 0 ? String(year) : ""), format, code].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     var url: URL { URL(string: "https://www.discogs.com/release/\(id)")! }
 }
@@ -13,28 +15,50 @@ struct Disco: Decodable, Identifiable {
 @main
 struct VinileA1App: App {
     var body: some Scene {
-        WindowGroup { Collezione() }
+        WindowGroup {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-banco") {
+                let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json")
+                let data = url.flatMap { try? Data(contentsOf: $0) }
+                let discs = data.flatMap { try? JSONDecoder().decode([Disco].self, from: $0) } ?? []
+                BancoFixture(dischi: discs)
+            } else {
+                DiscogsRoot()
+            }
+            #else
+            DiscogsRoot()
+            #endif
+        }
     }
 }
 
-private let carta = Color(red: 0.965, green: 0.941, blue: 0.902)
-private let inchiostro = Color(red: 0.19, green: 0.15, blue: 0.13)
+#if DEBUG
+private struct BancoFixture: View {
+    let dischi: [Disco]
+    @State private var section: Sezione = .collezione
+    @StateObject private var session = DiscogsSession()
+    var body: some View {
+        VStack(spacing: 0) {
+            Collezione(dischi: dischi).environmentObject(session)
+            BarraSezioni(selection: $section)
+        }.background(carta)
+    }
+}
+#endif
+
+let carta = Color(red: 0.965, green: 0.941, blue: 0.902)
+let inchiostro = Color(red: 0.19, green: 0.15, blue: 0.13)
 private let secondario = Color(red: 0.40, green: 0.35, blue: 0.31)
-private let ciliegia = Color(red: 0.51, green: 0.20, blue: 0.17)
+let ciliegia = Color(red: 0.51, green: 0.20, blue: 0.17)
 private enum Pannello: String, Identifiable {
     case ricerca, dettaglio
     var id: Self { self }
 }
 
 struct Collezione: View {
-    private let dischi: [Disco] = {
-        guard let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json"),
-              let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([Disco].self, from: data)) ?? []
-    }()
+    let dischi: [Disco]
+    @EnvironmentObject private var session: DiscogsSession
     @State private var indice = 0
-    @State private var caricato = false
-    @State private var sulPiatto = false
     @State private var pannello: Pannello?
     @State private var query = ""
     @Environment(\.accessibilityReduceMotion) private var riduci
@@ -42,8 +66,6 @@ struct Collezione: View {
 
     private func scegli(_ posizione: Int) {
         indice = (posizione + dischi.count) % dischi.count
-        caricato = false
-        sulPiatto = false
     }
 
     var body: some View {
@@ -62,55 +84,78 @@ struct Collezione: View {
                 HStack {
                     Text("Tutta la collezione")
                     Spacer()
-                    Text("\(dischi.count) dischi").monospacedDigit()
+                    Text("\(dischi.count) copie").monospacedDigit()
                 }.font(.subheadline).foregroundStyle(secondario)
                 if !dischi.isEmpty {
-                    let disco = dischi[indice]
-                    BancoView(disco: disco, seguente: dischi[(indice + 1) % dischi.count],
-                              posizione: indice % 4, caricato: caricato, riduci: riduci,
+                    let current = min(indice, dischi.count - 1)
+                    let disco = dischi[current]
+                    BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
+                              posizione: indice % 4, caricato: false, riduci: riduci,
                               sfoglia: { scegli(indice + $0) },
                               tasto: { slot in
                                   let i = indice / 4 * 4 + slot
                                   if i < dischi.count { scegli(i) }
-                              }, dettagli: { pannello = .dettaglio }, sulPiatto: { sulPiatto = true })
+                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {})
                         .aspectRatio(1.19, contentMode: .fit)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 8)
                         .accessibilityHidden(true)
                     Divider()
-                    HStack {
-                        Text("A\(indice % 4 + 1)").foregroundStyle(ciliegia).bold()
-                        Text(caricato ? (sulPiatto ? "Sul piatto" : "Caricamento") : "\(indice + 1) di \(dischi.count)")
-                            .foregroundStyle(secondario)
-                        Spacer()
+                    HStack(alignment: .top, spacing: 20) {
+                        Text("A\(indice % 4 + 1)")
+                            .font(.system(.title3, design: .monospaced))
+                            .foregroundStyle(ciliegia)
+                            .frame(width: 38, alignment: .leading)
+                            .padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Button { pannello = .dettaglio } label: {
+                                Text(disco.title).font(.system(size: 34, design: .serif))
+                                    .multilineTextAlignment(.leading)
+                            }.accessibilityHint("Apre i dettagli dell’edizione")
+                            Text(disco.artist).font(.title3)
+                            Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
+                        }
+                    }.padding(.top, 12)
+                    HStack(spacing: 8) {
                         Button { scegli(indice - 1) } label: { freccia("chevron.left") }
                             .accessibilityLabel("Copertina precedente")
+                        Button("Apri edizione") { pannello = .dettaglio }
+                            .font(.headline).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                            .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
                         Button { scegli(indice + 1) } label: { freccia("chevron.right") }
                             .accessibilityLabel("Copertina successiva")
-                    }.font(.subheadline.monospacedDigit())
-                    Button { pannello = .dettaglio } label: {
-                        Text(disco.title).font(.system(.title, design: .serif)).multilineTextAlignment(.leading)
-                    }.accessibilityHint("Apre i dettagli dell’edizione")
-                    Text(disco.artist).font(.title3)
-                    Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
-                    ViewThatFits(in: .horizontal) {
-                        HStack { azioni }
-                        VStack(alignment: .leading) { azioni }
-                    }.padding(.vertical, 16)
-                    Divider()
+                    }.padding(.top, 16)
                     HStack {
-                        Text("Collezione di prova")
-                        Spacer()
-                        Link("Discogs ↗", destination: disco.url)
-                    }.font(.footnote).foregroundStyle(secondario).padding(.top, 12)
+                        Link("Data provided by Discogs.", destination: disco.url)
+                            .underline().font(.footnote).foregroundStyle(secondario)
+                        Spacer(minLength: 8)
+                        Button("Pesca un disco") {
+                            if dischi.count > 1 { scegli(indice + Int.random(in: 1..<dischi.count)) }
+                        }.foregroundStyle(ciliegia).font(.subheadline).frame(minHeight: 44)
+                    }
+
                 } else {
                     ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
                 }
             }.padding(.horizontal, min(margine, 28)).padding(.bottom)
         }
+        .onChange(of: dischi.map { $0.instanceID ?? $0.id }) { previous, current in
+            guard !current.isEmpty else {
+                indice = 0
+                return
+            }
+            if previous.indices.contains(indice),
+               let newIndex = current.firstIndex(of: previous[indice]) {
+                indice = newIndex
+            } else {
+                indice = min(indice, current.count - 1)
+            }
+        }
         .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
         .tint(ciliegia).preferredColorScheme(.light)
-        .sheet(item: $pannello) { panel in
+        .fullScreenCover(item: $pannello) { panel in
             NavigationStack {
+                Group {
                 if panel == .ricerca {
                     List(dischi.indices.filter { i in
                         let row = dischi[i]
@@ -130,20 +175,21 @@ struct Collezione: View {
                     }.searchable(text: $query, prompt: "Artista, titolo o catalogo")
                     .navigationTitle("Cerca nei dischi")
                 } else if !dischi.isEmpty {
-                    let row = dischi[indice]
-                    List {
-                        Section { Text(row.title).font(.title); Text(row.artist) }
-                        Section {
-                            if row.year > 0 { LabeledContent("Anno", value: String(row.year)) }
-                            LabeledContent("Formato", value: row.format)
-                            LabeledContent("Catalogo", value: row.code)
-                            Link("Edizione su Discogs ↗", destination: row.url)
-                        }
-                    }.navigationTitle("Edizione")
+                    let row = dischi[min(indice, dischi.count - 1)]
+                    DettaglioView(disco: row, session: session)
                 }
-            }.overlay(alignment: .topTrailing) {
-                Button("Chiudi") { pannello = nil }.padding()
-            }.presentationDragIndicator(.visible)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button {
+                            pannello = nil
+                        } label: {
+                            Label(panel == .ricerca ? "Chiudi" : "Alla collezione",
+                                  systemImage: "chevron.left")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -151,11 +197,4 @@ struct Collezione: View {
         Image(systemName: nome).frame(width: 44, height: 44)
     }
 
-    @ViewBuilder private var azioni: some View {
-        Button(caricato ? "Torna alle copertine" : "Carica disco") { sulPiatto = false; caricato.toggle() }
-            .buttonStyle(.borderedProminent).foregroundStyle(.white).controlSize(.large)
-        Button("Pesca un disco") {
-            if dischi.count > 1 { scegli(indice + Int.random(in: 1..<dischi.count)) }
-        }.buttonStyle(.bordered).controlSize(.large)
-    }
 }

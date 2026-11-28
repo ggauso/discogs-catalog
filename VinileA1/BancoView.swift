@@ -106,7 +106,7 @@ final class Banco: NSObject {
         camera.camera = SCNCamera()
         camera.camera?.usesOrthographicProjection = true
         camera.camera?.orthographicScale = 2.23
-        camera.position = SCNVector3(2.3, 4.5, 14)
+        camera.position = SCNVector3(4.8, 4.5, 14)
         camera.look(at: SCNVector3(0, 1.94, 0.26))
         scene.rootNode.addChildNode(camera)
         view.pointOfView = camera
@@ -133,8 +133,10 @@ final class Banco: NSObject {
     func update(_ next: BancoView) {
         let old = input
         input = next
-        if old?.disco.id != next.disco.id {
+        if old?.disco.id != next.disco.id || old?.seguente.id != next.seguente.id {
             for (index, item) in [next.disco,next.seguente].enumerated() { cover(item, slot: index) }
+        }
+        if old?.posizione != next.posizione {
             for (i, key) in keys.enumerated() {
                 let active = i == next.posizione
                 tint(key, color: active ? red : ivory)
