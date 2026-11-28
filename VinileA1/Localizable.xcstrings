@@ -1312,6 +1312,198 @@
           }
         }
       }
+    },
+    "Il tuo jukebox": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo jukebox"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your jukebox"
+          }
+        }
+      }
+    },
+    "Accedi con Discogs per sfogliare i tuoi dischi e ritrovare le edizioni in wishlist.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accedi con Discogs per sfogliare i tuoi dischi e ritrovare le edizioni in wishlist."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in with Discogs to browse your records and find the editions on your wishlist."
+          }
+        }
+      }
+    },
+    "Autorizzazione su discogs.com": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorizzazione su discogs.com"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Authorization on discogs.com"
+          }
+        }
+      }
+    },
+    "Banco dimostrativo": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco dimostrativo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo jukebox"
+          }
+        }
+      }
+    },
+    "Trascina il Banco per ruotarlo. Scorri sulle copertine per cambiare disco.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trascina il Banco per ruotarlo. Scorri sulle copertine per cambiare disco."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drag the jukebox to rotate it. Swipe the covers to change records."
+          }
+        }
+      }
+    },
+    "Seleziona un’edizione": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleziona un’edizione"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an edition"
+          }
+        }
+      }
+    },
+    "Accesso annullato. Riprova con Discogs.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso annullato. Riprova con Discogs."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in canceled. Try again with Discogs."
+          }
+        }
+      }
+    },
+    "Riprova con Discogs": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprova con Discogs"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again with Discogs"
+          }
+        }
+      }
+    },
+    "Impossibile salvare l’accesso su questo iPhone. Riprova.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile salvare l’accesso su questo iPhone. Riprova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save sign-in on this iPhone. Try again."
+          }
+        }
+      }
+    },
+    "Edizione in collezione": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edizione in collezione"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edition in collection"
+          }
+        }
+      }
+    },
+    "Stampa": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stampa"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pressing"
+          }
+        }
+      }
+    },
+    "Etichetta": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Etichetta"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Label"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -3,6 +3,9 @@ import SwiftUI
 struct DettaglioView: View {
     let disco: Disco
     @ObservedObject var session: DiscogsSession
+    var publicClient: DiscogsClient? = nil
+    var demo = false
+    var inPannello = false
 
     @State private var release: DiscogsClient.Release?
     @State private var loading = false
@@ -11,7 +14,8 @@ struct DettaglioView: View {
     @State private var listeningURLs: [String: URL] = [:]
 
     private var edition: String {
-        [release?.year.flatMap { $0 > 0 ? String($0) : nil },
+        let year = release?.year ?? disco.year
+        return [year > 0 ? String(year) : nil,
          release?.country, disco.format.isEmpty ? nil : disco.format]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -24,34 +28,50 @@ struct DettaglioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 16) {
-                    AsyncImage(url: URL(string: disco.cover)) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFit()
-                        } else {
-                            Rectangle().fill(Color.secondary.opacity(0.12))
-                                .overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary))
-                        }
-                    }
-                    .frame(width: 112, height: 112)
-
-                    VStack(alignment: .leading, spacing: 8) {
+                if inPannello {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(disco.instanceID != nil ? LocalizedStringKey("Edizione in collezione") : LocalizedStringKey("Edizione Discogs"))
+                            .font(.footnote).foregroundStyle(ciliegia)
                         Text(disco.title).font(.system(.title, design: .serif))
-                        Text(disco.artist).font(.headline)
-                        Text(disco.instanceID != nil || session.copies.contains(where: { $0.id == disco.id })
-                             ? LocalizedStringKey("In collezione") : LocalizedStringKey("Edizione Discogs"))
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Text(disco.artist).font(.subheadline)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 24).padding(.bottom, 20)
+                    Divider()
+                    row("Catalogo", value: disco.code.isEmpty ? (release?.labels ?? []).compactMap(\.catno).joined(separator: ", ") : disco.code)
+                    Divider()
+                    row("Stampa", value: edition)
+                    Divider()
+                    row("Etichetta", value: (release?.labels ?? []).map(\.name).joined(separator: ", ").isEmpty ? (disco.label ?? "") : (release?.labels ?? []).map(\.name).joined(separator: ", "))
+                    Divider()
+                } else {
+                    HStack(alignment: .top, spacing: 16) {
+                        AsyncImage(url: URL(string: disco.cover)) { phase in
+                            if let image = phase.image {
+                                image.resizable().scaledToFit()
+                            } else {
+                                Rectangle().fill(Color.secondary.opacity(0.12))
+                                    .overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary))
+                            }
+                        }
+                        .frame(width: 112, height: 112)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(disco.title).font(.system(.title, design: .serif))
+                            Text(disco.artist).font(.headline)
+                            Text(disco.instanceID != nil || session.copies.contains(where: { $0.id == disco.id })
+                                 ? LocalizedStringKey("In collezione") : LocalizedStringKey("Edizione Discogs"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 24)
+                    Divider()
+                    row("Edizione", value: edition)
+                    Divider()
+                    row("Catalogo", value: catalog)
+                    Divider()
                 }
-                .padding(.vertical, 24)
-
-                Divider()
-                row("Edizione", value: edition)
-                Divider()
-                row("Catalogo", value: catalog)
-                Divider()
-                if disco.instanceID != nil {
+                if disco.instanceID != nil && !inPannello {
                 NavigationLink {
                     NoteCopiaView(disco: disco, session: session)
                 } label: {
@@ -97,21 +117,29 @@ struct DettaglioView: View {
                     Text("Scaletta non disponibile su Discogs.").font(.subheadline).foregroundStyle(.secondary)
                 }
 
-                if listeningURLs.isEmpty {
-                    Button("Collega album o playlist") { showingListening = true }
-                        .buttonStyle(.borderedProminent)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 24)
-                } else {
-                    ForEach(["Apple Music", "Spotify"], id: \.self) { service in
-                        if let url = listeningURLs[service] {
-                            Link("Apri in \(service)", destination: url)
+                if !demo {
+                    if listeningURLs.isEmpty {
+                        if inPannello {
+                            Button("Collega album o playlist") { showingListening = true }
+                                .frame(minHeight: 44).padding(.top, 16)
+                        } else {
+                            Button("Collega album o playlist") { showingListening = true }
                                 .buttonStyle(.borderedProminent)
-                                .padding(.top, 12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 24)
                         }
+                    } else {
+                        ForEach(["Apple Music", "Spotify"], id: \.self) { service in
+                            if let url = listeningURLs[service] {
+                                Link("Apri in \(service)", destination: url)
+                                    .buttonStyle(.borderedProminent)
+                                    .padding(.top, 12)
+                            }
+                        }
+                        Button("Modifica collegamento") { showingListening = true }
+                            .padding(.top, 12)
                     }
-                    Button("Modifica collegamento") { showingListening = true }
-                        .padding(.top, 12)
+
                 }
 
                 Link("Data provided by Discogs.", destination: disco.url)
@@ -162,10 +190,20 @@ struct DettaglioView: View {
     private func load() async {
         loading = true
         error = nil
-        defer { loading = false }
+        release = nil
+        defer { if !Task.isCancelled { loading = false } }
         do {
-            release = try await session.release(id: disco.id)
+            let loaded: DiscogsClient.Release
+            if demo {
+                guard let publicClient else { throw DiscogsClient.Failure.invalidResponse }
+                loaded = try await publicClient.release(id: disco.id)
+            } else {
+                loaded = try await session.release(id: disco.id)
+            }
+            guard !Task.isCancelled else { return }
+            release = loaded
         } catch {
+            guard !Task.isCancelled else { return }
             self.error = "Impossibile caricare l’edizione. Controlla la connessione."
         }
     }

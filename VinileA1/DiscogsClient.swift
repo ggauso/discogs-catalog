@@ -36,6 +36,7 @@ struct DiscogsClient {
         struct Result: Decodable, Identifiable {
             let id: Int
             let title: String
+            let master_id: Int?
             let year: String?
             let format: [String]?
             let catno: String?
@@ -160,6 +161,14 @@ struct DiscogsClient {
         try await get(path: ["database", "search"], query: [
             URLQueryItem(name: "q", value: query), URLQueryItem(name: "type", value: "release"),
             URLQueryItem(name: "per_page", value: "50")])
+    }
+
+    func featuredReleases(query: String, page: Int) async throws -> [SearchPage.Result] {
+        let response: SearchPage = try await get(path: ["database", "search"], query: [
+            URLQueryItem(name: "q", value: query), URLQueryItem(name: "type", value: "release"),
+            URLQueryItem(name: "format", value: "Vinyl"), URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "per_page", value: "50")])
+        return response.results
     }
 
     func wants(username: String, page: Int) async throws -> WantsPage {

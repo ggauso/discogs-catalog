@@ -9,6 +9,8 @@ struct BancoView: UIViewRepresentable {
     let tasto: (Int) -> Void
     let dettagli: () -> Void
     let sulPiatto: () -> Void
+    var rotazioneLibera = false
+    var dettagliSeguente: (() -> Void)? = nil
 
     func makeCoordinator() -> Banco { Banco() }
 
@@ -182,6 +184,7 @@ final class Banco: NSObject {
             for (i, id) in [input?.disco.id,input?.seguente.id].enumerated() where id == item.id {
                 sleeves[i].childNodes[0].geometry?.firstMaterial?.diffuse.contents = image
             }
+            view.setNeedsDisplay()
         }
     }
 
@@ -264,7 +267,9 @@ final class Banco: NSObject {
         }
         let name = hit(at: point)
         if name == "busta0" { input?.dettagli() }
-        else if name == "busta1" { input?.sfoglia(1) }
+        else if name == "busta1" {
+            if let apri = input?.dettagliSeguente { apri() } else { input?.sfoglia(1) }
+        }
         else if let n = Int(String(name.suffix(1))), (1...4).contains(n) { input?.tasto(n - 1) }
     }
 
@@ -276,15 +281,16 @@ final class Banco: NSObject {
             coverDrag = hit(at: CGPoint(x: point.x - dx,y: point.y)).hasPrefix("busta")
             initialYaw = mobile.eulerAngles.y
         case .changed:
-            if input?.riduci == false {
+            if input?.riduci == false || input?.rotazioneLibera == true {
                 if coverDrag { sleeves[0].eulerAngles.y = Float(max(-0.55, min(0.55, dx / 170))) }
+                else if input?.rotazioneLibera == true { mobile.eulerAngles.y = initialYaw + Float(dx / 100) }
                 else { mobile.eulerAngles.y = initialYaw + Float(max(-0.48,min(0.48,dx / 240))) }
             }
         case .ended,.cancelled,.failed:
             SCNTransaction.begin()
             SCNTransaction.animationDuration = input?.riduci == true ? 0 : 0.19
             if coverDrag { sleeves[0].eulerAngles.y = 0 }
-            mobile.eulerAngles.y = 0
+            if input?.rotazioneLibera != true || coverDrag { mobile.eulerAngles.y = coverDrag ? initialYaw : 0 }
             SCNTransaction.commit()
             if coverDrag && pan.state == .ended && abs(dx) >= 30 { input?.sfoglia(dx < 0 ? 1 : -1) }
         default: break

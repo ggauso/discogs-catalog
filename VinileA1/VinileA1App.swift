@@ -41,7 +41,15 @@ struct VinileA1App: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--ui-test-banco") {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain") {
+                KeychainFixture()
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-login") {
+                AccessoDiscogsView(loading: false, error: nil, signIn: {},
+                                   loadSamples: ProcessInfo.processInfo.arguments.contains("--ui-test-live-covers"))
+                    .background(carta.ignoresSafeArea())
+                    .foregroundStyle(inchiostro)
+                    .tint(ciliegia)
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-banco") {
                 let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json")
                 let data = url.flatMap { try? Data(contentsOf: $0) }
                 let discs = data.flatMap { try? JSONDecoder().decode([Disco].self, from: $0) } ?? []
@@ -57,19 +65,43 @@ struct VinileA1App: App {
 }
 
 #if DEBUG
+private struct KeychainFixture: View {
+    @State private var result = "Checking keychain"
+
+    var body: some View {
+        Text(result).task {
+            let keychain = DiscogsKeychain(service: "it.vinilea1.test.\(UUID().uuidString)")
+            let credentials = DiscogsCredentials(token: "test-token", secret: "test-secret")
+            defer { keychain.remove() }
+            do {
+                try keychain.save(credentials)
+                if let stored = keychain.load(), stored.token == credentials.token, stored.secret == credentials.secret {
+                    result = "Keychain round-trip succeeded"
+                } else {
+                    result = "Keychain round-trip failed"
+                }
+            } catch {
+                result = "Keychain round-trip failed"
+            }
+        }
+    }
+}
+
 private struct BancoFixture: View {
     let dischi: [Disco]
     @State private var section: Sezione = .collezione
     @State private var indice = 0
     @StateObject private var session = DiscogsSession()
     var body: some View {
-        VStack(spacing: 0) {
-            if section == .profilo {
-                ProfileView(username: "solco_77", count: dischi.count, incomplete: false, loading: false, refresh: {}, signOut: {})
-            }
-            else { Collezione(dischi: dischi, indice: $indice).environmentObject(session) }
-            BarraSezioni(selection: $section)
-        }.background(carta)
+        TabView(selection: $section) {
+            Collezione(dischi: dischi, indice: $indice).environmentObject(session)
+                .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
+            CercaDiscogs(session: session).tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
+            WishlistDiscogs(session: session).tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
+            ProfileView(username: "solco_77", count: dischi.count, incomplete: false, loading: false, refresh: {}, signOut: {})
+                .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
+        }.background(carta).tint(ciliegia)
+            .modifier(NavigazioneAdattiva(selection: $section))
     }
 }
 #endif
@@ -89,7 +121,10 @@ struct Collezione: View {
     @Binding var indice: Int
     @State private var pannello: Pannello?
     @State private var query = ""
+    @State private var showingNotes = false
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(\.accessibilityReduceMotion) private var riduci
+    @Environment(\.horizontalSizeClass) private var sizeClass
     @ScaledMetric private var margine: CGFloat = 20
 
     private func scegli(_ posizione: Int) {
@@ -97,75 +132,23 @@ struct Collezione: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Text("Vinile A1").font(.system(.title2, design: .serif))
-                    Spacer()
-                    Button { query = ""; pannello = .ricerca } label: {
-                        Label("Cerca", systemImage: "magnifyingglass").frame(minHeight: 44)
+        Group {
+            if sizeClass == .regular && !dischi.isEmpty {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    bancoContent
+                        .background(carta)
+                        .navigationSplitViewColumnWidth(min: 380, ideal: 470, max: 500)
+                } detail: {
+                    let selected = dischi[min(indice, dischi.count - 1)]
+                    NavigationStack {
+                        DettaglioView(disco: selected, session: session, inPannello: true)
                     }
+                    .id(selected.instanceID ?? selected.id)
                 }
-                Divider()
-                Text("Jukebox").font(.system(size: 42, weight: .medium, design: .serif))
-                    .padding(.top, 16)
-                HStack {
-                    Text("Tutta la collezione")
-                    Spacer()
-                    Text("\(dischi.count) copie").monospacedDigit()
-                }.font(.subheadline).foregroundStyle(secondario)
-                if !dischi.isEmpty {
-                    let current = min(indice, dischi.count - 1)
-                    let disco = dischi[current]
-                    BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
-                              posizione: indice % 4, caricato: false, riduci: riduci,
-                              sfoglia: { scegli(indice + $0) },
-                              tasto: { slot in
-                                  let i = indice / 4 * 4 + slot
-                                  if i < dischi.count { scegli(i) }
-                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {})
-                        .aspectRatio(1.19, contentMode: .fit)
-                        .padding(.vertical, 8)
-                        .accessibilityHidden(true)
-                    Divider()
-                    HStack(alignment: .top, spacing: 20) {
-                        Text("A\(indice % 4 + 1)")
-                            .font(.system(.title3, design: .monospaced))
-                            .foregroundStyle(ciliegia)
-                            .frame(width: 38, alignment: .leading)
-                            .padding(.top, 8)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Button { pannello = .dettaglio } label: {
-                                Text(disco.title).font(.system(size: 34, design: .serif))
-                                    .multilineTextAlignment(.leading)
-                            }.accessibilityHint("Apre i dettagli dell’edizione")
-                            Text(disco.artist).font(.title3)
-                            Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
-                        }
-                    }.padding(.top, 12)
-                    HStack(spacing: 8) {
-                        Button { scegli(indice - 1) } label: { freccia("chevron.left") }
-                            .accessibilityLabel("Copertina precedente")
-                        Button("Apri edizione") { pannello = .dettaglio }
-                            .font(.headline).foregroundStyle(.white)
-                            .frame(maxWidth: .infinity, minHeight: 50)
-                            .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
-                        Button { scegli(indice + 1) } label: { freccia("chevron.right") }
-                            .accessibilityLabel("Copertina successiva")
-                    }.padding(.top, 16)
-                    HStack {
-                        Link("Data provided by Discogs.", destination: disco.url)
-                            .underline().font(.footnote).foregroundStyle(secondario)
-                        Spacer(minLength: 8)
-                        Button("Pesca un disco") {
-                            if dischi.count > 1 { scegli(indice + Int.random(in: 1..<dischi.count)) }
-                        }.foregroundStyle(ciliegia).font(.subheadline).frame(minHeight: 44)
-                    }
-
-                } else {
-                    ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
-                }
-            }.padding(.horizontal, min(margine, 28)).padding(.bottom)
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                bancoContent
+            }
         }
         .onChange(of: dischi.map { $0.instanceID ?? $0.id }) { previous, current in
             guard !current.isEmpty else {
@@ -181,6 +164,14 @@ struct Collezione: View {
         }
         .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
         .tint(ciliegia).preferredColorScheme(.light)
+        .sheet(isPresented: $showingNotes) {
+            if !dischi.isEmpty {
+                NavigationStack {
+                    NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingNotes = false } } }
+                }
+            }
+        }
         .fullScreenCover(item: $pannello) { panel in
             NavigationStack {
                 Group {
@@ -218,6 +209,96 @@ struct Collezione: View {
                     }
                 }
             }
+        }
+    }
+
+    private var bancoContent: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if sizeClass == .regular {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Jukebox").font(.system(.largeTitle, design: .serif))
+                        Spacer()
+                        Button { query = ""; pannello = .ricerca } label: {
+                            Label("Cerca", systemImage: "magnifyingglass").frame(minHeight: 44)
+                        }
+                    }
+                } else {
+                    HStack {
+                        Text("Vinile A1").font(.system(.title2, design: .serif))
+                        Spacer()
+                        Button { query = ""; pannello = .ricerca } label: {
+                            Label("Cerca", systemImage: "magnifyingglass").frame(minHeight: 44)
+                        }
+                    }
+                    Divider()
+                    Text("Jukebox").font(.system(size: 42, weight: .medium, design: .serif))
+                        .padding(.top, 16)
+                }
+                HStack {
+                    Text("Tutta la collezione")
+                    Spacer()
+                    Text("\(dischi.count) copie").monospacedDigit()
+                }.font(.subheadline).foregroundStyle(secondario)
+                if !dischi.isEmpty {
+                    let current = min(indice, dischi.count - 1)
+                    let disco = dischi[current]
+                    BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
+                              posizione: indice % 4, caricato: false, riduci: riduci,
+                              sfoglia: { scegli(indice + $0) },
+                              tasto: { slot in
+                                  let i = indice / 4 * 4 + slot
+                                  if i < dischi.count { scegli(i) }
+                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {})
+                        .aspectRatio(sizeClass == .regular ? 1.30 : 1.19, contentMode: .fit)
+                        .padding(.vertical, 8)
+                        .accessibilityHidden(true)
+                    Divider()
+                    HStack(alignment: .top, spacing: 20) {
+                        Text("A\(indice % 4 + 1)")
+                            .font(.system(.title3, design: .monospaced))
+                            .foregroundStyle(ciliegia)
+                            .frame(width: 38, alignment: .leading)
+                            .padding(.top, 8)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Button { pannello = .dettaglio } label: {
+                                Text(disco.title).font(.system(size: 34, design: .serif))
+                                    .multilineTextAlignment(.leading)
+                            }.accessibilityHint("Apre i dettagli dell’edizione")
+                            Text(disco.artist).font(.title3)
+                            Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
+                        }
+                    }.padding(.top, 12)
+                    HStack(spacing: 8) {
+                        Button { scegli(indice - 1) } label: { freccia("chevron.left") }
+                            .accessibilityLabel("Copertina precedente")
+                        if sizeClass == .regular && disco.instanceID != nil {
+                            Button("Note della copia") { showingNotes = true }
+                                .font(.headline).foregroundStyle(ciliegia)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ciliegia.opacity(0.35)))
+                        } else {
+                            Button("Apri edizione") { pannello = .dettaglio }
+                                .font(.headline).foregroundStyle(.white)
+                                .frame(maxWidth: .infinity, minHeight: 50)
+                                .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
+                        }
+                        Button { scegli(indice + 1) } label: { freccia("chevron.right") }
+                            .accessibilityLabel("Copertina successiva")
+                    }.padding(.top, 16)
+                    HStack {
+                        Link("Data provided by Discogs.", destination: disco.url)
+                            .underline().font(.footnote).foregroundStyle(secondario)
+                        Spacer(minLength: 8)
+                        Button("Pesca un disco") {
+                            if dischi.count > 1 { scegli(indice + Int.random(in: 1..<dischi.count)) }
+                        }.foregroundStyle(ciliegia).font(.subheadline).frame(minHeight: 44)
+                    }
+
+                } else {
+                    ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
+                }
+            }.padding(.horizontal, min(margine, 28)).padding(.bottom)
         }
     }
 

@@ -1,4 +1,5 @@
 import AuthenticationServices
+import OSLog
 import SwiftUI
 
 @MainActor
@@ -11,6 +12,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published var error: String?
 
     private let keychain = DiscogsKeychain()
+    private let loginLog = Logger(subsystem: "it.vinilea1.banco", category: "DiscogsLogin")
     private var webSession: ASWebAuthenticationSession?
     private var generation = 0
     private var credentials: DiscogsCredentials?
@@ -37,24 +39,46 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         loading = true
         error = nil
         let attempt = generation
+        var stage = "request_token"
         defer { if attempt == generation { loading = false } }
         do {
             let requestToken = try await oauth.requestToken()
             guard attempt == generation else { return }
+            stage = "authorization"
             let callbackURL = try await authorize(url: oauth.authorizationURL(for: requestToken))
             guard attempt == generation else { return }
+            stage = "callback_validation"
             let verifier = try oauth.verifier(from: callbackURL, requestToken: requestToken)
+            stage = "access_token"
             let credentials = try await oauth.accessToken(requestToken: requestToken, verifier: verifier)
+            stage = "identity"
             let identity = try await DiscogsClient(oauth: oauth, credentials: credentials).identity()
             guard attempt == generation else { return }
+            stage = "keychain"
             try keychain.save(credentials)
             self.credentials = credentials
             self.identity = identity
             await loadCollection()
         } catch {
             guard attempt == generation else { return }
+            let diagnostic = Self.loginDiagnostic(error)
+            loginLog.error("Login failed: stage=\(stage, privacy: .public) category=\(diagnostic.category, privacy: .public) code=\(diagnostic.code, privacy: .public)")
             self.error = messageKey(for: error)
         }
+    }
+
+    private static func loginDiagnostic(_ error: Error) -> (category: String, code: Int) {
+        if let failure = error as? DiscogsClient.Failure {
+            if case .http(let status, _) = failure { return ("http", status) }
+            return ("invalid_response", 0)
+        }
+        if error is DiscogsOAuth.CallbackError { return ("invalid_callback", 0) }
+        if error is DecodingError { return ("decoding", 0) }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain { return ("network", nsError.code) }
+        if nsError.domain == NSOSStatusErrorDomain { return ("keychain", nsError.code) }
+        if nsError.domain == ASWebAuthenticationSessionErrorDomain { return ("authentication_session", nsError.code) }
+        return ("other", 0)
     }
 
     func signOut() {
@@ -171,6 +195,10 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     }
 
     private func messageKey(for error: Error) -> String {
+        if DiscogsOAuth.isCancelled(error) { return DiscogsOAuth.cancelledMessage }
+        if (error as NSError).domain == NSOSStatusErrorDomain {
+            return "Impossibile salvare l’accesso su questo iPhone. Riprova."
+        }
         if let failure = error as? DiscogsClient.Failure { return failure.errorDescription ?? "Errore di connessione. Riprova." }
         if let failure = error as? DiscogsOAuth.CallbackError { return failure.errorDescription ?? "Errore di connessione. Riprova." }
         return "Errore di connessione. Riprova."
@@ -227,68 +255,46 @@ struct DiscogsRoot: View {
     var body: some View {
         Group {
             if let identity = session.identity {
-                VStack(spacing: 0) {
-                    Group {
-                        switch section {
-                        case .collezione:
-                            VStack(spacing: 0) {
-                                if let progress = session.progress {
-                                    Text("Caricate \(progress.0) di \(progress.1) copie").font(.caption).padding(8)
-                                }
-                                if let error = session.error {
-                                    HStack {
-                                        Text(LocalizedStringKey(error)).font(.caption)
-                                        Button("Riprova") { Task { await session.refresh() } }
-                                    }.padding(8)
-                                }
-                                if session.copies.isEmpty && session.loading {
-                                    Spacer(); ProgressView("Caricamento della collezione"); Spacer()
-                                } else if session.copies.isEmpty && session.incomplete {
-                                    ContentUnavailableView("Collezione non disponibile", systemImage: "wifi.exclamationmark",
-                                        description: Text("Controlla la connessione e tocca Riprova."))
-                                } else if session.copies.isEmpty {
-                                    ContentUnavailableView("Nessun disco in collezione", systemImage: "opticaldisc",
-                                        description: Text("I dischi aggiunti su Discogs compariranno qui."))
-                                } else {
-                                    Collezione(dischi: discs, indice: $indice).environmentObject(session)
-                                }
-                            }
-                        case .cerca:
-                            CercaDiscogs(session: session)
-                        case .wishlist:
-                            WishlistDiscogs(session: session)
-                        case .profilo:
-                            ProfileView(username: identity.username, count: session.copies.count,
-                                        incomplete: session.incomplete, loading: session.loading,
-                                        refresh: { Task { await session.refresh() } },
-                                        signOut: { confirmSignOut = true })
+                TabView(selection: $section) {
+                    VStack(spacing: 0) {
+                        if let progress = session.progress {
+                            Text("Caricate \(progress.0) di \(progress.1) copie").font(.caption).padding(8)
                         }
-                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    BarraSezioni(selection: $section)
+                        if let error = session.error {
+                            HStack {
+                                Text(LocalizedStringKey(error)).font(.caption)
+                                Button("Riprova") { Task { await session.refresh() } }
+                            }.padding(8)
+                        }
+                        if session.copies.isEmpty && session.loading {
+                            Spacer(); ProgressView("Caricamento della collezione"); Spacer()
+                        } else if session.copies.isEmpty && session.incomplete {
+                            ContentUnavailableView("Collezione non disponibile", systemImage: "wifi.exclamationmark",
+                                description: Text("Controlla la connessione e tocca Riprova."))
+                        } else if session.copies.isEmpty {
+                            ContentUnavailableView("Nessun disco in collezione", systemImage: "opticaldisc",
+                                description: Text("I dischi aggiunti su Discogs compariranno qui."))
+                        } else {
+                            Collezione(dischi: discs, indice: $indice).environmentObject(session)
+                        }
+                    }
+                    .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
+                    CercaDiscogs(session: session)
+                        .tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
+                    WishlistDiscogs(session: session)
+                        .tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
+                    ProfileView(username: identity.username, count: session.copies.count,
+                                incomplete: session.incomplete, loading: session.loading,
+                                refresh: { Task { await session.refresh() } },
+                                signOut: { confirmSignOut = true })
+                        .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
                 }
+                .modifier(NavigazioneAdattiva(selection: $section))
 
             } else {
-                VStack(alignment: .leading, spacing: 18) {
-                    Spacer()
-                    Text("Vinile A1").font(.system(.largeTitle, design: .serif))
-                    Text("La tua collezione, pronta da sfogliare.")
-                        .font(.title3)
-                    Text("Collega Discogs per ritrovare i tuoi dischi.")
-                    Button("Accedi con Discogs") {
-                        Task { await session.signIn() }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(session.loading)
-                    if session.loading { ProgressView("Connessione a Discogs") }
-                    if let error = session.error {
-                        Text(LocalizedStringKey(error)).font(.footnote).foregroundStyle(.red)
-                    }
-                    Spacer()
-                    Link("Crea un account Discogs", destination: URL(string: "https://www.discogs.com/register")!)
-                    Link("Recupera la password", destination: URL(string: "https://www.discogs.com/forgot_password")!)
+                AccessoDiscogsView(loading: session.loading, error: session.error) {
+                    Task { await session.signIn() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
             }
         }
         .tint(ciliegia)
@@ -300,6 +306,179 @@ struct DiscogsRoot: View {
         } message: {
             Text("La tua collezione rimane su Discogs.")
         }
+    }
+}
+
+struct AccessoDiscogsView: View {
+    let loading: Bool
+    let error: String?
+    let signIn: () -> Void
+    var loadSamples = true
+    @State private var examples: [Disco] = (0..<4).map {
+        Disco(id: -1 - $0, instanceID: nil, title: "", artist: "", format: "", code: "", cover: "", year: 0)
+    }
+    @State private var showingDiscogsExamples = false
+    @State private var selectedExample = 0
+    @State private var selectedDetail: Disco?
+    @StateObject private var demoSession = DiscogsSession()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var horizontalMargin: CGFloat = 20
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("Vinile").font(.custom("Georgia", size: 24, relativeTo: .title2))
+                        Text("A1").font(.system(size: 16, weight: .bold, design: .monospaced))
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Vinile A1")
+                    .padding(.bottom, 18)
+                    Rectangle().fill(Color(red: 0.804, green: 0.753, blue: 0.686)).frame(height: 1)
+
+                    BancoView(disco: examples[selectedExample], seguente: examples[(selectedExample + 1) % examples.count],
+                              posizione: selectedExample, caricato: false, riduci: reduceMotion,
+                              sfoglia: { delta in selectedExample = (selectedExample + delta + examples.count) % examples.count },
+                              tasto: { selectedExample = $0 },
+                              dettagli: { openExample(at: selectedExample) }, sulPiatto: {},
+                              rotazioneLibera: true,
+                              dettagliSeguente: { openExample(at: (selectedExample + 1) % examples.count) })
+                        .aspectRatio(1.2, contentMode: .fit)
+                        .frame(maxWidth: 312)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Banco dimostrativo")
+                        .accessibilityValue(showingDiscogsExamples ? examples[selectedExample].title : "")
+                        .accessibilityHint("Trascina il Banco per ruotarlo. Scorri sulle copertine per cambiare disco.")
+                        .accessibilityAdjustableAction { direction in
+                            if direction == .increment { selectedExample = (selectedExample + 1) % examples.count }
+                            if direction == .decrement { selectedExample = (selectedExample + examples.count - 1) % examples.count }
+                        }
+                        .accessibilityAction(named: Text("Apri edizione")) { openExample(at: selectedExample) }
+                        .padding(.top, 42)
+
+                    Text("Il tuo jukebox")
+                        .font(.custom("Georgia", size: 37, relativeTo: .largeTitle))
+                        .padding(.top, 44)
+                    Text("Accedi con Discogs per sfogliare i tuoi dischi e ritrovare le edizioni in wishlist.")
+                        .font(.custom("HelveticaNeue", size: 16, relativeTo: .body))
+                        .padding(.top, 18)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 36)
+                    Button(action: signIn) {
+                        Text(error == DiscogsOAuth.cancelledMessage
+                             ? LocalizedStringKey("Riprova con Discogs") : LocalizedStringKey("Accedi con Discogs"))
+                            .font(.custom("HelveticaNeue-Medium", size: 17, relativeTo: .body))
+                            .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                    .foregroundStyle(.white)
+                    .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
+                    .disabled(loading)
+                    .opacity(loading ? 0.7 : 1)
+                    if loading {
+                        ProgressView("Connessione a Discogs").padding(.top, 10)
+                    }
+                    if let error {
+                        Text(LocalizedStringKey(error)).font(.footnote)
+                            .foregroundStyle(ciliegia).padding(.top, 10)
+                    }
+                    Text("Autorizzazione su discogs.com")
+                        .font(.custom("HelveticaNeue", size: 14, relativeTo: .footnote))
+                        .foregroundStyle(Color(red: 0.408, green: 0.353, blue: 0.314))
+                        .padding(.top, 20)
+                    Link("Crea un account Discogs", destination: URL(string: "https://www.discogs.com/register")!)
+                        .font(.custom("HelveticaNeue", size: 15, relativeTo: .body)).foregroundStyle(ciliegia).underline()
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    Link("Recupera la password", destination: URL(string: "https://www.discogs.com/forgot_password")!)
+                        .font(.custom("HelveticaNeue", size: 15, relativeTo: .body)).foregroundStyle(ciliegia).underline()
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    if showingDiscogsExamples {
+                        Link("Data provided by Discogs.", destination: URL(string: "https://www.discogs.com")!)
+                            .font(.footnote).underline()
+                            .frame(minHeight: 44)
+                    }
+                }
+                .padding(.horizontal, min(horizontalMargin, 28))
+                .padding(.top, 5)
+                .padding(.bottom, 8)
+                .frame(minHeight: geometry.size.height, alignment: .top)
+            }
+        }
+        .sheet(item: $selectedDetail) { disc in
+            NavigationStack {
+                DettaglioView(disco: disc, session: demoSession, publicClient: publicClient, demo: true)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Chiudi") { selectedDetail = nil }
+                        }
+                    }
+            }
+            .tint(ciliegia)
+        }
+        .task {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-demo-fixture"),
+               let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json"),
+               let data = try? Data(contentsOf: url),
+               let discs = try? JSONDecoder().decode([Disco].self, from: data), discs.count >= 4 {
+                examples = Array(discs.prefix(4))
+                showingDiscogsExamples = true
+                return
+            }
+            #endif
+            if loadSamples { await loadExamples() }
+        }
+    }
+
+    private var publicClient: DiscogsClient? {
+        guard let key = Bundle.main.object(forInfoDictionaryKey: "DiscogsConsumerKey") as? String,
+              let secret = Bundle.main.object(forInfoDictionaryKey: "DiscogsConsumerSecret") as? String,
+              !key.isEmpty, !secret.isEmpty, !key.contains("$("), !secret.contains("$(") else { return nil }
+        return DiscogsClient(authorization: "Discogs key=\(key), secret=\(secret)")
+    }
+
+    private func openExample(at index: Int) {
+        guard showingDiscogsExamples, examples[index].id > 0 else { return }
+        selectedDetail = examples[index]
+    }
+
+    private func loadExamples() async {
+        guard let client = publicClient else { return }
+        let query = ["jazz", "soul", "rock", "blues", "folk"].randomElement()!
+        guard let results = try? await client.featuredReleases(query: query, page: Int.random(in: 1...5)),
+              !Task.isCancelled else { return }
+        let previousTitles = Set(UserDefaults.standard.stringArray(forKey: "loginExampleTitles") ?? [])
+        var seenIDs = Set<Int>()
+        var seenTitles = Set<String>()
+        var seenMasters = Set<Int>()
+        let candidates = results.shuffled().filter { item in
+            guard let cover = item.cover_image, let url = URL(string: cover), url.scheme == "https",
+                  !cover.contains("spacer.gif") else { return false }
+            let title = item.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            guard !title.isEmpty, !seenIDs.contains(item.id), !seenTitles.contains(title) else { return false }
+            if let master = item.master_id, master > 0, seenMasters.contains(master) { return false }
+            seenIDs.insert(item.id)
+            seenTitles.insert(title)
+            if let master = item.master_id, master > 0 { seenMasters.insert(master) }
+            return true
+        }
+        let fresh = candidates.filter {
+            !previousTitles.contains($0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current))
+        }
+        let chosen = Array((fresh.count >= 4 ? fresh : candidates).prefix(4))
+        guard chosen.count == 4 else { return }
+        examples = chosen.map {
+            let parts = $0.title.components(separatedBy: " - ")
+            return Disco(id: $0.id, instanceID: nil,
+                         title: parts.count > 1 ? parts.dropFirst().joined(separator: " - ") : $0.title,
+                         artist: parts.count > 1 ? parts[0] : "", format: ($0.format ?? []).joined(separator: ", "),
+                         code: $0.catno ?? "", cover: $0.cover_image ?? "", year: Int($0.year ?? "") ?? 0)
+        }
+        UserDefaults.standard.set(chosen.map { $0.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) },
+                                  forKey: "loginExampleTitles")
+        showingDiscogsExamples = true
     }
 }
 
@@ -315,46 +494,79 @@ enum Sezione: String, CaseIterable {
     }
 }
 
-struct BarraSezioni: View {
+struct NavigazioneAdattiva: ViewModifier {
     @Binding var selection: Sezione
-    var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 0) {
-                ForEach(Sezione.allCases, id: \.self) { item in
-                    Button { selection = item } label: {
-                        VStack(spacing: 4) {
-                            Image(systemName: item.icon).font(.system(size: 21))
-                            Text(LocalizedStringKey(item.rawValue)).font(.caption)
-                        }.frame(maxWidth: .infinity, minHeight: 58)
-                    }
-                    .foregroundStyle(selection == item ? ciliegia : Color.secondary)
-                    .accessibilityAddTraits(selection == item ? .isSelected : [])
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            let sideNavigation = geometry.size.width >= 430 && geometry.size.height < 750
+            content
+                .toolbar(sideNavigation ? .hidden : .visible, for: .tabBar)
+                .safeAreaInset(edge: .trailing, spacing: 0) {
+                    if sideNavigation { BarraLaterale(selection: $selection) }
                 }
-            }
-        }.padding(.horizontal, 20).background(carta)
+        }
+        .ignoresSafeArea(.container, edges: .trailing)
     }
 }
 
-private struct CercaDiscogs: View {
+private struct BarraLaterale: View {
+    @Binding var selection: Sezione
+    private let panel = Color(red: 1, green: 0.9765, blue: 0.9373)
+    private let separator = Color(red: 0.8039, green: 0.7529, blue: 0.6863)
+    private let selected = Color(red: 0.9176, green: 0.8784, blue: 0.8196)
+    private let secondary = Color(red: 0.4039, green: 0.3529, blue: 0.3137)
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Spacer(minLength: 0)
+            ForEach(Sezione.allCases, id: \.self) { item in
+                Button { selection = item } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 19, weight: .regular))
+                        Text(LocalizedStringKey(item.rawValue))
+                            .font(.caption2)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .contentShape(Rectangle())
+                    .background(selection == item ? selected : .clear, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(selection == item ? ciliegia : secondary)
+                .accessibilityLabel(LocalizedStringKey(item.rawValue))
+                .accessibilityIdentifier("side-nav-\(item.rawValue)")
+                .accessibilityAddTraits(selection == item ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 6)
+        .padding(.bottom, 28)
+        .frame(width: 78)
+        .frame(maxHeight: .infinity)
+        .background(panel.ignoresSafeArea(edges: [.top, .bottom, .trailing]))
+        .overlay(alignment: .leading) { separator.frame(width: 1).ignoresSafeArea(edges: [.top, .bottom]) }
+    }
+}
+
+struct CercaDiscogs: View {
     @ObservedObject var session: DiscogsSession
     @State private var query = ""
     @State private var results: [DiscogsClient.SearchPage.Result] = []
+    @State private var selected: Int?
     @State private var loading = false
     @State private var searched = false
     @State private var error: String?
+
     var body: some View {
-        NavigationStack {
-            List {
+        NavigationSplitView {
+            List(selection: $selected) {
                 if loading { ProgressView("Ricerca su Discogs") }
                 if let error { Text(LocalizedStringKey(error)) }
                 if searched && !loading && error == nil && results.isEmpty { Text("Nessuna edizione trovata") }
                 ForEach(results) { result in
-                    NavigationLink {
-                        DettaglioView(disco: Disco(id: result.id, instanceID: nil, title: result.title,
-                            artist: "", format: (result.format ?? []).joined(separator: ", "),
-                            code: result.catno ?? "", cover: result.cover_image ?? "", year: Int(result.year ?? "") ?? 0), session: session)
-                    } label: {
+                    NavigationLink(value: result.id) {
                         VStack(alignment: .leading) {
                             Text(result.title)
                             Text([result.year ?? "", result.catno ?? "", (result.format ?? []).joined(separator: ", ")].filter { !$0.isEmpty }.joined(separator: " · "))
@@ -366,53 +578,107 @@ private struct CercaDiscogs: View {
             .navigationTitle("Cerca su Discogs")
             .searchable(text: $query, prompt: "Artista, titolo o catalogo")
             .onSubmit(of: .search) { Task { await search() } }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 440, max: 500)
+        } detail: {
+            if let result = results.first(where: { $0.id == selected }) {
+                DettaglioView(disco: Disco(id: result.id, instanceID: nil, title: result.title,
+                    artist: "", format: (result.format ?? []).joined(separator: ", "),
+                    code: result.catno ?? "", cover: result.cover_image ?? "", year: Int(result.year ?? "") ?? 0), session: session)
+            } else {
+                ContentUnavailableView("Seleziona un’edizione", systemImage: "opticaldisc")
+            }
         }
+        .navigationSplitViewStyle(.balanced)
     }
+
     @MainActor private func search() async {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return }
         loading = true; error = nil; searched = true
         defer { loading = false }
-        do { results = try await session.search(term) }
-        catch { self.error = "Impossibile cercare su Discogs. Riprova." }
+        do {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-banco"),
+               let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json"),
+               let data = try? Data(contentsOf: url),
+               let discs = try? JSONDecoder().decode([Disco].self, from: data) {
+                results = discs.filter { ($0.title + " " + $0.artist + " " + $0.code).localizedStandardContains(term) }
+                    .map { DiscogsClient.SearchPage.Result(id: $0.id, title: $0.title, master_id: nil,
+                        year: String($0.year), format: [$0.format], catno: $0.code, cover_image: $0.cover) }
+                selected = nil
+                return
+            }
+            #endif
+            let found = try await session.search(term)
+            results = found
+            if !found.contains(where: { $0.id == selected }) { selected = nil }
+        } catch { self.error = "Impossibile cercare su Discogs. Riprova." }
     }
 }
 
-private struct WishlistDiscogs: View {
+struct WishlistDiscogs: View {
     @ObservedObject var session: DiscogsSession
     @State private var wants: [DiscogsClient.WantsPage.Want] = []
+    @State private var selected: Int?
     @State private var loading = false
     @State private var loaded = false
     @State private var error: String?
+
     var body: some View {
-        NavigationStack {
-            List {
+        NavigationSplitView {
+            List(selection: $selected) {
                 if loading { ProgressView("Caricamento della wishlist") }
                 if let error { Text(LocalizedStringKey(error)); Button("Riprova") { Task { await load() } } }
                 if loaded && wants.isEmpty && error == nil { Text("La wishlist è vuota") }
                 ForEach(wants) { want in
                     let info = want.basic_information
-                    NavigationLink {
-                        DettaglioView(disco: Disco(id: want.id, instanceID: nil, title: info.title,
-                            artist: (info.artists ?? []).map(\.name).joined(separator: ", "),
-                            format: (info.formats ?? []).map(\.name).joined(separator: ", "),
-                            code: (info.labels ?? []).compactMap(\.catno).joined(separator: ", "),
-                            cover: info.cover_image ?? "", year: info.year ?? 0), session: session)
-                    } label: {
+                    NavigationLink(value: want.id) {
                         VStack(alignment: .leading) {
                             Text(info.title)
                             Text((info.artists ?? []).map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 }
-            }.navigationTitle("Wishlist").refreshable { await load() }
-        }.task { if !loaded { await load() } }
+            }
+            .navigationTitle("Wishlist").refreshable { await load() }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 440, max: 500)
+        } detail: {
+            if let want = wants.first(where: { $0.id == selected }) {
+                let info = want.basic_information
+                DettaglioView(disco: Disco(id: want.id, instanceID: nil, title: info.title,
+                    artist: (info.artists ?? []).map(\.name).joined(separator: ", "),
+                    format: (info.formats ?? []).map(\.name).joined(separator: ", "),
+                    code: (info.labels ?? []).compactMap(\.catno).joined(separator: ", "),
+                    cover: info.cover_image ?? "", year: info.year ?? 0), session: session)
+            } else {
+                ContentUnavailableView("Seleziona un’edizione", systemImage: "opticaldisc")
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .task { if !loaded { await load() } }
     }
     @MainActor private func load() async {
         loading = true; error = nil
         defer { loading = false; loaded = true }
-        do { wants = try await session.wants() }
-        catch { self.error = "Impossibile caricare la wishlist. Controlla la connessione." }
+        do {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-banco"),
+               let url = Bundle.main.url(forResource: "Catalogo", withExtension: "json"),
+               let data = try? Data(contentsOf: url),
+               let discs = try? JSONDecoder().decode([Disco].self, from: data) {
+                wants = discs.prefix(4).map { disc in
+                    DiscogsClient.WantsPage.Want(id: disc.id, basic_information:
+                        DiscogsClient.CollectionItem.Information(title: disc.title, year: disc.year,
+                            artists: [.init(name: disc.artist)], labels: [.init(catno: disc.code, name: disc.label)],
+                            formats: [.init(name: disc.format)], cover_image: disc.cover))
+                }
+                return
+            }
+            #endif
+            let found = try await session.wants()
+            wants = found
+            if !found.contains(where: { $0.id == selected }) { selected = nil }
+        } catch { self.error = "Impossibile caricare la wishlist. Controlla la connessione." }
     }
 }
 

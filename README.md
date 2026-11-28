@@ -10,7 +10,7 @@ The app signs in to Discogs using OAuth and loads the account’s collection int
 2. Open [VinileA1.xcodeproj](VinileA1.xcodeproj) in Xcode, select the **VinileA1** scheme and an iPhone simulator running iOS 17 or later.
 3. Run the app and choose **Sign in with Discogs** (or **Accedi con Discogs** in Italian). Sign in and authorize the registered app on Discogs.
 
-The development build includes the application credentials in its bundle. Decide how to protect the consumer secret before distributing the app.
+For simulator builds, leave code signing enabled. Disabling signing can prevent the simulator Keychain from saving the Discogs session after authorization. The development build includes the application credentials in its bundle. Decide how to protect the consumer secret before distributing the app.
 
 Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test launches an isolated catalog fixture to exercise the existing Banco interactions.
 
@@ -27,4 +27,4 @@ Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test 
 
 Advanced copy editing, folder management, and browsing artist discographies or label catalogs are under consideration.
 
-**iPhone Duo design study.** The desktop Figma file contains flows for switching displays. When browsing at home, opening the phone shows the tracklist beside the Banco. Closing it returns to the same selected copy. In a shop, opening the phone keeps search results beside the selected pressing. Closing it during a purchase keeps the pressing and destination folder ready for confirmation. The purchase is simulated. Release timing is open while we assess whether the tracklist helps collectors choose a record and test readability and one-handed use on the device.
+**iPhone Duo.** The app adapts the Banco, release details, search and wishlist to the open display and keeps navigation on the right edge in both display configurations. Simulator checks with local fixture data cover selection and display changes; the user has also signed in on Duo. The Figma study includes purchase and recovery flows that have not yet been implemented. Readability and one-handed use still need testing on a physical device.

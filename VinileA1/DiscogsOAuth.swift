@@ -1,3 +1,4 @@
+import AuthenticationServices
 import CryptoKit
 import Foundation
 import Security
@@ -45,6 +46,14 @@ struct DiscogsOAuth {
         parameters["oauth_signature"] = Data(signature).base64EncodedString()
         return "OAuth " + parameters.sorted { $0.key < $1.key }
             .map { "\(encode($0.key))=\"\(encode($0.value))\"" }.joined(separator: ", ")
+    }
+
+    static let cancelledMessage = "Accesso annullato. Riprova con Discogs."
+
+    static func isCancelled(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == ASWebAuthenticationSessionErrorDomain &&
+            nsError.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
     }
 
     enum CallbackError: LocalizedError {
@@ -95,8 +104,13 @@ struct DiscogsOAuth {
         request.setValue("VinileA1/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue(authorization(method: method, url: url, token: token, additional: additional), forHTTPHeaderField: "Authorization")
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let text = String(data: data, encoding: .utf8),
+        guard let http = response as? HTTPURLResponse else {
+            throw DiscogsClient.Failure.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw DiscogsClient.Failure.http(status: http.statusCode, message: nil)
+        }
+        guard let text = String(data: data, encoding: .utf8),
               let items = URLComponents(string: "?" + text)?.queryItems,
               let value = items.first(where: { $0.name == "oauth_token" })?.value,
               let secret = items.first(where: { $0.name == "oauth_token_secret" })?.value else {
@@ -107,8 +121,13 @@ struct DiscogsOAuth {
 }
 
 final class DiscogsKeychain {
-    private let service = "it.vinilea1.discogs"
-    private let account = "session"
+    private let service: String
+    private let account: String
+
+    init(service: String = "it.vinilea1.discogs", account: String = "session") {
+        self.service = service
+        self.account = account
+    }
 
     func load() -> DiscogsCredentials? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,

@@ -1,6 +1,17 @@
+import AuthenticationServices
 import XCTest
 
 final class DiscogsOAuthTests: XCTestCase {
+    func testAuthenticationCancellationIsNotANetworkFailure() {
+        let cancelled = NSError(domain: ASWebAuthenticationSessionErrorDomain,
+                                code: ASWebAuthenticationSessionError.canceledLogin.rawValue)
+        XCTAssertTrue(DiscogsOAuth.isCancelled(cancelled))
+        XCTAssertFalse(DiscogsOAuth.isCancelled(URLError(.notConnectedToInternet)))
+        let presentationError = NSError(domain: ASWebAuthenticationSessionErrorDomain,
+                                        code: ASWebAuthenticationSessionError.presentationContextInvalid.rawValue)
+        XCTAssertFalse(DiscogsOAuth.isCancelled(presentationError))
+    }
+
     func testOAuthSignatureMatchesReferenceExample() {
         let oauth = DiscogsOAuth(consumerKey: "dpf43f3p2l4k3l03",
                                  consumerSecret: "kd94hf93k423kf44")
