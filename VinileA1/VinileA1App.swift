@@ -95,10 +95,12 @@ private struct BancoFixture: View {
     var body: some View {
         TabView(selection: $section) {
             Collezione(dischi: dischi, indice: $indice).environmentObject(session)
+                .modifier(VisibilitaBarraSistema())
                 .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
-            CercaDiscogs(session: session).tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
-            WishlistDiscogs(session: session).tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
+            CercaDiscogs(session: session).modifier(VisibilitaBarraSistema()).tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
+            WishlistDiscogs(session: session).modifier(VisibilitaBarraSistema()).tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
             ProfileView(username: "solco_77", count: dischi.count, incomplete: false, loading: false, refresh: {}, signOut: {})
+                .modifier(VisibilitaBarraSistema())
                 .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
         }.background(carta).tint(ciliegia)
             .modifier(NavigazioneAdattiva(selection: $section))
@@ -137,7 +139,7 @@ struct Collezione: View {
                 NavigationSplitView(columnVisibility: $columnVisibility) {
                     bancoContent
                         .background(carta)
-                        .navigationSplitViewColumnWidth(min: 380, ideal: 470, max: 500)
+                        .navigationSplitViewColumnWidth(min: 280, ideal: 350, max: 440)
                 } detail: {
                     let selected = dischi[min(indice, dischi.count - 1)]
                     NavigationStack {
