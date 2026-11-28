@@ -6,27 +6,36 @@ final class BancoTests: XCTestCase {
         return sidebar.exists ? sidebar : app.buttons[label]
     }
 
-    func testOpenDuoSidebarChangesSections() throws {
+    func testDuoSidebarChangesSectionsAtDisplayEdge() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
         app.launch()
-        guard app.windows.firstMatch.frame.width > 700 else {
-            throw XCTSkip("Richiede il Banco e il dettaglio affiancati sul Duo aperto")
-        }
+        let window = app.windows.firstMatch
         let search = app.buttons["side-nav-Cerca"]
-        XCTAssertTrue(search.waitForExistence(timeout: 10))
-        func touch(_ button: XCUIElement) {
-            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        guard window.frame.width >= 430 && window.frame.height < 750 else {
+            throw XCTSkip("Richiede una configurazione con navigazione laterale")
         }
-        touch(search)
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        let origin = window.coordinate(withNormalizedOffset: .zero)
+        // Measure from the display edge so moving both the button and its hit area fails the test.
+        func touch(_ section: String, row: Int, horizontalOffset: CGFloat = 0) {
+            let button = app.buttons["side-nav-\(section)"]
+            let x = window.frame.width - 39
+            let y = window.frame.height - 40 - 28 - CGFloat(3 - row) * 64
+            XCTAssertEqual(button.frame.midX, window.frame.minX + x, accuracy: 1)
+            XCTAssertEqual(button.frame.midY, window.frame.minY + y, accuracy: 1)
+            origin.withOffset(CGVector(dx: x + horizontalOffset, dy: y)).tap()
+        }
+        touch("Cerca", row: 1)
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 8))
-        touch(app.buttons["side-nav-Wishlist"])
+        touch("Wishlist", row: 2, horizontalOffset: 32)
         XCTAssertTrue(app.staticTexts["The African Beat"].firstMatch.waitForExistence(timeout: 8))
-        touch(app.buttons["side-nav-Profilo"])
+        touch("Profilo", row: 3, horizontalOffset: -32)
         XCTAssertTrue(app.buttons["languagePicker"].waitForExistence(timeout: 8))
-        touch(app.buttons["side-nav-Collezione"])
+        touch("Collezione", row: 0)
         XCTAssertTrue(app.buttons["Blue Lights (Volume 1)"].waitForExistence(timeout: 8))
     }
+
     func testAppCanSaveAndReadKeychainCredentials() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-keychain"]

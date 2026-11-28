@@ -127,7 +127,16 @@ struct Collezione: View {
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(\.accessibilityReduceMotion) private var riduci
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
     @ScaledMetric private var margine: CGFloat = 20
+
+    private var dettaglioSelezionato: some View {
+        let selected = dischi[min(indice, dischi.count - 1)]
+        return NavigationStack {
+            DettaglioView(disco: selected, session: session, inPannello: true)
+        }
+        .id(selected.instanceID ?? selected.id)
+    }
 
     private func scegli(_ posizione: Int) {
         indice = (posizione + dischi.count) % dischi.count
@@ -136,18 +145,27 @@ struct Collezione: View {
     var body: some View {
         Group {
             if sizeClass == .regular && !dischi.isEmpty {
-                NavigationSplitView(columnVisibility: $columnVisibility) {
-                    bancoContent
-                        .background(carta)
-                        .navigationSplitViewColumnWidth(min: 280, ideal: 350, max: 440)
-                } detail: {
-                    let selected = dischi[min(indice, dischi.count - 1)]
-                    NavigationStack {
-                        DettaglioView(disco: selected, session: session, inPannello: true)
+                GeometryReader { geometry in
+                    NavigationSplitView(columnVisibility: $columnVisibility) {
+                        bancoContent
+                            .background(carta)
+                            .overlay(alignment: .trailing) {
+                                if navigazioneLaterale {
+                                    Color(red: 0.8039, green: 0.7529, blue: 0.6863)
+                                        .frame(width: 1)
+                                        .padding(.vertical, 28)
+                                }
+                            }
+                            .navigationSplitViewColumnWidth(
+                                min: 280,
+                                ideal: navigazioneLaterale ? (geometry.size.width + 78) / 2 : 350,
+                                max: navigazioneLaterale ? 600 : 440
+                            )
+                    } detail: {
+                        dettaglioSelezionato
                     }
-                    .id(selected.instanceID ?? selected.id)
+                    .navigationSplitViewStyle(.balanced)
                 }
-                .navigationSplitViewStyle(.balanced)
             } else {
                 bancoContent
             }
@@ -220,10 +238,6 @@ struct Collezione: View {
                 if sizeClass == .regular {
                     HStack(alignment: .firstTextBaseline) {
                         Text("Jukebox").font(.system(.largeTitle, design: .serif))
-                        Spacer()
-                        Button { query = ""; pannello = .ricerca } label: {
-                            Label("Cerca", systemImage: "magnifyingglass").frame(minHeight: 44)
-                        }
                     }
                 } else {
                     HStack {
@@ -300,7 +314,8 @@ struct Collezione: View {
                 } else {
                     ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
                 }
-            }.padding(.horizontal, min(margine, 28)).padding(.bottom)
+            }.padding(.horizontal, min(margine, 28))
+                .padding(.bottom)
         }
     }
 

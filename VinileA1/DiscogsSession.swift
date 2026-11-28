@@ -502,7 +502,12 @@ private struct NavigazioneLateraleKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
+    var barraSulBordoDestro: Bool {
+        if #available(iOS 27.1, *) { return toolbarVerticalEdge == .trailing }
+        return false
+    }
+
     var navigazioneLaterale: Bool {
         get { self[NavigazioneLateraleKey.self] }
         set { self[NavigazioneLateraleKey.self] = newValue }
@@ -518,6 +523,7 @@ struct VisibilitaBarraSistema: ViewModifier {
 }
 
 struct NavigazioneAdattiva: ViewModifier {
+    @Environment(\.barraSulBordoDestro) private var barraSulBordoDestro
     @Binding var selection: Sezione
 
     func body(content: Content) -> some View {
@@ -530,7 +536,9 @@ struct NavigazioneAdattiva: ViewModifier {
                         .environment(\.navigazioneLaterale, true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     BarraLaterale(selection: $selection)
+                        .ignoresSafeArea(.container, edges: barraSulBordoDestro ? .bottom : [])
                 }
+                .ignoresSafeArea(.container, edges: barraSulBordoDestro ? .trailing : [])
             } else {
                 content.environment(\.navigazioneLaterale, false)
             }
@@ -552,7 +560,8 @@ private struct BarraLaterale: View {
                 Button { selection = item } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.icon)
-                            .font(.system(size: 19, weight: .regular))
+                            .font(.system(size: 22, weight: .regular))
+                            .frame(height: 22)
                         Text(LocalizedStringKey(item.rawValue))
                             .font(.caption2)
                             .multilineTextAlignment(.center)
@@ -560,7 +569,11 @@ private struct BarraLaterale: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .contentShape(Rectangle())
-                    .background(selection == item ? selected : .clear, in: RoundedRectangle(cornerRadius: 8))
+                    .background {
+                        RoundedRectangle(cornerRadius: 11)
+                            .fill(selection == item ? selected : .clear)
+                            .padding(.horizontal, 3)
+                    }
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(selection == item ? ciliegia : secondary)
@@ -569,8 +582,8 @@ private struct BarraLaterale: View {
                 .accessibilityAddTraits(selection == item ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.bottom, 28)
+        .padding(.horizontal, 3)
+        .padding(.bottom, 40)
         .frame(width: 78)
         .frame(maxHeight: .infinity)
         .background(panel.ignoresSafeArea(edges: [.top, .bottom, .trailing]))
