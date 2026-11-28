@@ -41,8 +41,36 @@ struct DiscogsClient {
             let format: [String]?
             let catno: String?
             let cover_image: String?
+            var country: String? = nil
+            var label: [String]? = nil
+            var type: String? = nil
         }
+        let pagination: Pagination?
         let results: [Result]
+    }
+
+    struct VersionsPage: Decodable {
+        struct Version: Decodable, Identifiable {
+            let id: Int
+            let title: String?
+            let format: String?
+            let label: String?
+            let catno: String?
+            let country: String?
+            let released: String?
+            let thumb: String?
+            var major_formats: [String]? = nil
+
+            var displayFormat: String {
+                let details = (format ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                var seen = Set<String>()
+                return ((major_formats ?? []) + details).filter {
+                    !$0.isEmpty && seen.insert($0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)).inserted
+                }.joined(separator: ", ")
+            }
+        }
+        let pagination: Pagination
+        let versions: [Version]
     }
 
     struct WantsPage: Decodable {
@@ -59,7 +87,13 @@ struct DiscogsClient {
         let releases: [CollectionItem]
     }
 
+    struct AddedCopy: Decodable { let instance_id: Int }
+    struct WriteResponse: Decodable {}
+
     struct Release: Decodable {
+        struct Artist: Decodable { let name: String }
+        struct Format: Decodable { let name: String; let descriptions: [String]? }
+        struct Image: Decodable { let type: String?; let uri: String? }
         struct Label: Decodable {
             let name: String
             let catno: String?
@@ -73,6 +107,11 @@ struct DiscogsClient {
         }
 
         let id: Int
+        let title: String?
+        let artists: [Artist]?
+        let formats: [Format]?
+        let images: [Image]?
+        let master_id: Int?
         let year: Int?
         let country: String?
         let labels: [Label]?
@@ -107,6 +146,7 @@ struct DiscogsClient {
             let labels: [Label]?
             let formats: [Format]?
             let cover_image: String?
+            var master_id: Int? = nil
         }
 
         struct Note: Decodable {
@@ -157,10 +197,16 @@ struct DiscogsClient {
         self.baseURL = baseURL
     }
 
-    func search(_ query: String) async throws -> SearchPage {
+    func search(_ query: String, page: Int = 1) async throws -> SearchPage {
         try await get(path: ["database", "search"], query: [
             URLQueryItem(name: "q", value: query), URLQueryItem(name: "type", value: "release"),
+            URLQueryItem(name: "page", value: String(page)),
             URLQueryItem(name: "per_page", value: "50")])
+    }
+
+    func versions(masterID: Int, page: Int) async throws -> VersionsPage {
+        try await get(path: ["masters", String(masterID), "versions"], query: [
+            URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "per_page", value: "50")])
     }
 
     func featuredReleases(query: String, page: Int) async throws -> [SearchPage.Result] {
@@ -198,7 +244,24 @@ struct DiscogsClient {
                               URLQueryItem(name: "per_page", value: "100")])
     }
 
+    func copiesOfRelease(username: String, releaseID: Int, page: Int) async throws -> CollectionPage {
+        try await get(path: ["users", username, "collection", "releases", String(releaseID)],
+                      query: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "per_page", value: "100")])
+    }
+
+    func addCopy(username: String, folderID: Int, releaseID: Int) async throws -> AddedCopy {
+        try await request(path: ["users", username, "collection", "folders", String(folderID), "releases", String(releaseID)], method: "POST")
+    }
+
+    func addWant(username: String, releaseID: Int) async throws -> WriteResponse {
+        try await request(path: ["users", username, "wants", String(releaseID)], method: "PUT")
+    }
+
     private func get<Response: Decodable>(path: [String], query: [URLQueryItem] = []) async throws -> Response {
+        try await request(path: path, query: query, method: "GET")
+    }
+
+    private func request<Response: Decodable>(path: [String], query: [URLQueryItem] = [], method: String) async throws -> Response {
         let url = path.reduce(baseURL) { $0.appendingPathComponent($1) }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw Failure.invalidResponse
@@ -206,6 +269,7 @@ struct DiscogsClient {
         if !query.isEmpty { components.queryItems = query }
         guard let requestURL = components.url else { throw Failure.invalidResponse }
         var request = URLRequest(url: requestURL)
+        request.httpMethod = method
         request.setValue("VinileA1/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue(authorization(request), forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.discogs.v2.discogs+json", forHTTPHeaderField: "Accept")
@@ -216,5 +280,84 @@ struct DiscogsClient {
             throw Failure.http(status: http.statusCode, message: message)
         }
         return try JSONDecoder().decode(Response.self, from: data)
+    }
+}
+
+/// Keeps the pre-write snapshot when the outcome of a collection POST is unknown.
+/// A pending snapshot belongs to one account and release and survives relaunches.
+@MainActor
+struct DiscogsCopyRecovery {
+    enum Result {
+        case added(Int, previousCount: Int)
+        case found(Int)
+        case uncertain
+        case unavailable
+    }
+
+    let defaults: UserDefaults
+
+    private func key(account: Int, releaseID: Int) -> String {
+        "collection.pending.\(account).\(releaseID)"
+    }
+
+    func hasPending(account: Int, releaseID: Int) -> Bool {
+        defaults.array(forKey: key(account: account, releaseID: releaseID)) != nil
+    }
+
+    private func copyIDs(client: DiscogsClient, username: String, releaseID: Int) async throws -> Set<Int> {
+        var ids = Set<Int>()
+        var page = 1
+        repeat {
+            let response = try await client.copiesOfRelease(username: username, releaseID: releaseID, page: page)
+            ids.formUnion(response.releases.map(\.instance_id))
+            page += 1
+            if page > response.pagination.pages { break }
+        } while true
+        return ids
+    }
+
+    func add(client: DiscogsClient, username: String, account: Int, releaseID: Int,
+             folderID: Int, maySubmit: () -> Bool) async -> Result {
+        guard folderID != 0 else { return .unavailable }
+        guard !hasPending(account: account, releaseID: releaseID) else { return .uncertain }
+        let before: Set<Int>
+        do { before = try await copyIDs(client: client, username: username, releaseID: releaseID) }
+        catch { return .unavailable }
+        guard maySubmit() else { return .unavailable }
+        let pending = key(account: account, releaseID: releaseID)
+        defaults.set(Array(before), forKey: pending)
+        do {
+            let added = try await client.addCopy(username: username, folderID: folderID, releaseID: releaseID)
+            defaults.set(added.instance_id, forKey: "collection.added.\(account).\(releaseID)")
+            defaults.removeObject(forKey: pending)
+            return .added(added.instance_id, previousCount: before.count)
+        } catch let failure as DiscogsClient.Failure {
+            if case .http(let status, _) = failure, (400..<500).contains(status), status != 408, status != 429 {
+                defaults.removeObject(forKey: pending)
+                return .unavailable
+            }
+            return .uncertain
+        } catch {
+            return .uncertain
+        }
+    }
+
+    func reconcile(client: DiscogsClient, username: String, account: Int, releaseID: Int) async -> Result {
+        guard let before = defaults.array(forKey: key(account: account, releaseID: releaseID)) as? [Int] else { return .unavailable }
+        do {
+            let after = try await copyIDs(client: client, username: username, releaseID: releaseID)
+            let added = after.subtracting(before)
+            guard added.count == 1, let id = added.first else { return .uncertain }
+            return .found(id)
+        } catch { return .uncertain }
+    }
+
+    func confirm(account: Int, releaseID: Int, instanceID: Int) {
+        defaults.set(instanceID, forKey: "collection.added.\(account).\(releaseID)")
+        clear(account: account, releaseID: releaseID)
+    }
+
+    func clear(account: Int, releaseID: Int) {
+        defaults.removeObject(forKey: key(account: account, releaseID: releaseID))
     }
 }
