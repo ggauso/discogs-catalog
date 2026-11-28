@@ -4,7 +4,7 @@ Vinile A1 is an iPhone project for browsing a personal record collection through
 
 ## Run the development build
 
-The app signs in to Discogs using OAuth and loads the account’s collection into the 3D Banco. The build can search the loaded collection and the Discogs catalog, read the wishlist, open release details and copy notes, and store listening links on this device. Adding releases and managing wishlist purchases remain in development.
+The app signs in to Discogs using OAuth and loads the account’s collection into the 3D Banco. The build can search the loaded collection from the compact Banco layout and search the Discogs catalog from navigation, read the wishlist, open release details and copy notes, and store listening links on this device. Adding releases and managing wishlist purchases remain in development.
 
 1. Create a local file named `Discogs.env` in the project directory with `DISCOGS_CONSUMER_KEY=...` and `DISCOGS_CONSUMER_SECRET=...` from your registered Discogs application. Git excludes this file.
 2. Open [VinileA1.xcodeproj](VinileA1.xcodeproj) in Xcode, select the **VinileA1** scheme and an iPhone simulator running iOS 17 or later.
@@ -27,4 +27,4 @@ Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The test 
 
 Advanced copy editing, folder management, and browsing artist discographies or label catalogs are under consideration.
 
-**iPhone Duo.** The app adapts the Banco, release details, search and wishlist to the open display and keeps navigation on the right edge in both display configurations. Simulator checks with local fixture data cover selection and display changes; the user has also signed in on Duo. The Figma study includes purchase and recovery flows that have not yet been implemented. Readability and one-handed use still need testing on a physical device.
+**iPhone Duo.** The app adapts the Banco, release details, search and wishlist to the open display and keeps navigation on the right edge in both display configurations. Simulator checks with local fixture data cover selection and display changes; the user has also signed in on Duo. The Figma study includes purchase and recovery flows that have not yet been implemented. The open-display detail can be expanded and restored. The divider alignment still differs from the Figma study, and local collection search needs a placement on the open display. At certain zoom levels in Device Hub 27.2, clicks near the right edge did not reach even the system tab bar. Readability and one-handed use still need testing on a physical device.

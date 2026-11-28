@@ -502,7 +502,7 @@ private struct NavigazioneLateraleKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     var barraSulBordoDestro: Bool {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge == .trailing }
         return false
