@@ -105,7 +105,7 @@ private struct KeychainFixture: View {
             defer { try? keychain.remove() }
             do {
                 try keychain.save(credentials)
-                if let stored = keychain.load(), stored.token == credentials.token, stored.secret == credentials.secret {
+                if let stored = try keychain.load(), stored.token == credentials.token, stored.secret == credentials.secret {
                     result = "Keychain round-trip succeeded"
                 } else {
                     result = "Keychain round-trip failed"

@@ -124,23 +124,35 @@ final class DiscogsKeychain {
     private let service: String
     private let account: String
     private let deleteItem: (CFDictionary) -> OSStatus
+    private let copyItem: (CFDictionary) -> (OSStatus, CFTypeRef?)
 
     init(service: String = "it.vinilea1.discogs", account: String = "session",
-         deleteItem: @escaping (CFDictionary) -> OSStatus = SecItemDelete) {
+         deleteItem: @escaping (CFDictionary) -> OSStatus = SecItemDelete,
+         copyItem: @escaping (CFDictionary) -> (OSStatus, CFTypeRef?) = { query in
+             var result: CFTypeRef?
+             let status = SecItemCopyMatching(query, &result)
+             return (status, result)
+         }) {
         self.service = service
         self.account = account
         self.deleteItem = deleteItem
+        self.copyItem = copyItem
     }
 
-    func load() -> DiscogsCredentials? {
+    func load() throws -> DiscogsCredentials? {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
                                     kSecAttrService as String: service,
                                     kSecAttrAccount as String: account,
                                     kSecReturnData as String: true]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return try? JSONDecoder().decode(DiscogsCredentials.self, from: data)
+        let (status, result) = copyItem(query as CFDictionary)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
+        guard let data = result as? Data else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecDecode))
+        }
+        return try JSONDecoder().decode(DiscogsCredentials.self, from: data)
     }
 
     func save(_ credentials: DiscogsCredentials) throws {

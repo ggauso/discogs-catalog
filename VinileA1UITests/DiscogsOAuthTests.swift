@@ -3,6 +3,17 @@ import Security
 import XCTest
 
 final class DiscogsOAuthTests: XCTestCase {
+    func testKeychainReadDistinguishesMissingFromFailure() throws {
+        let missing = DiscogsKeychain(copyItem: { _ in (errSecItemNotFound, nil) })
+        XCTAssertNil(try missing.load())
+        let failure = DiscogsKeychain(copyItem: { _ in (errSecInteractionNotAllowed, nil) })
+        XCTAssertThrowsError(try failure.load()) { error in
+            XCTAssertEqual((error as NSError).domain, NSOSStatusErrorDomain)
+            XCTAssertEqual((error as NSError).code, Int(errSecInteractionNotAllowed))
+        }
+        let corrupt = DiscogsKeychain(copyItem: { _ in (errSecSuccess, Data("invalid".utf8) as CFData) })
+        XCTAssertThrowsError(try corrupt.load())
+    }
     func testKeychainRemovalReportsFailuresAndAcceptsMissingItem() throws {
         let failure = DiscogsKeychain(deleteItem: { _ in errSecInteractionNotAllowed })
         XCTAssertThrowsError(try failure.remove()) { error in

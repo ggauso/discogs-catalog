@@ -1,6 +1,26 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testCorruptKeychainCredentialsOfferNewLogin() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-keychain-corrupt", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Accesso salvato non valido. Accedi di nuovo con Discogs."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
+    func testKeychainReadFailureOffersRetryWithoutNewLogin() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-keychain-read-fails", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let message = app.staticTexts["Impossibile leggere l’accesso su questo iPhone. Riprova."]
+        XCTAssertTrue(message.waitForExistence(timeout: 15))
+        XCTAssertFalse(app.buttons["Accedi con Discogs"].exists)
+        app.buttons["Riprova"].tap()
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Accedi con Discogs"].exists)
+    }
+
     func testKeychainFailureKeepsAccountForSignOutAndSwitch() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-keychain-remove-fails", "--reset-language", "-AppleLanguages", "(it)"]

@@ -28,6 +28,12 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     private let keychain: DiscogsKeychain = {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-test-removals") {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-corrupt") {
+                return DiscogsKeychain(service: "it.vinilea1.discogs.fixture", copyItem: { _ in (errSecSuccess, Data("invalid".utf8) as CFData) })
+            }
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-read-fails") {
+                return DiscogsKeychain(service: "it.vinilea1.discogs.fixture", copyItem: { _ in (errSecInteractionNotAllowed, nil) })
+            }
             if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-remove-fails") {
                 return DiscogsKeychain(service: "it.vinilea1.discogs.fixture", deleteItem: { _ in errSecInteractionNotAllowed })
             }
@@ -69,17 +75,31 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     func restore() async {
         defer { restoring = false }
         #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("--ui-test-removals"), let oauth {
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-removals"),
+           !ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-read-fails"),
+           !ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-corrupt"), let oauth {
             let token = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") ? "fixture-a" : "fixture"
             await connect(DiscogsCredentials(token: token, secret: "fixture"), oauth: oauth)
             return
         }
         #endif
-        guard let credentials = keychain.load(), let oauth else {
-            retryingRestoration = false
-            return
+        do {
+            guard let credentials = try keychain.load(), let oauth else {
+                retryingRestoration = false
+                error = nil
+                return
+            }
+            await connect(credentials, oauth: oauth)
+        } catch {
+            let failure = error as NSError
+            if error is DecodingError || (failure.domain == NSOSStatusErrorDomain && failure.code == Int(errSecDecode)) {
+                retryingRestoration = false
+                self.error = "Accesso salvato non valido. Accedi di nuovo con Discogs."
+            } else {
+                retryingRestoration = true
+                self.error = "Impossibile leggere l’accesso su questo iPhone. Riprova."
+            }
         }
-        await connect(credentials, oauth: oauth)
     }
 
     func signIn(switchingAccount: Bool = false) async {

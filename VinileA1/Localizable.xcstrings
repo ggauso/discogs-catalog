@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Accesso salvato non valido. Accedi di nuovo con Discogs.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accesso salvato non valido. Accedi di nuovo con Discogs."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved login is invalid. Sign in with Discogs again."
+          }
+        }
+      }
+    },
+    "Impossibile leggere l’accesso su questo iPhone. Riprova.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile leggere l’accesso su questo iPhone. Riprova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the account on this iPhone. Try again."
+          }
+        }
+      }
+    },
     "Impossibile rimuovere l’accesso da questo iPhone. Riprova.": {
       "localizations": {
         "it": {
