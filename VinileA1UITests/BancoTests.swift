@@ -1,6 +1,32 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testRevokedSessionDuringCopyFieldsReturnsToLogin() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-fields", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Apri edizione"].waitForExistence(timeout: 15))
+        app.buttons["Apri edizione"].tap()
+        XCTAssertTrue(app.buttons["Note della copia"].waitForExistence(timeout: 10))
+        app.buttons["Note della copia"].tap()
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
+    func testRevokedSessionDuringSearchReturnsToLogin() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-search", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let searchTab = app.tabBars.buttons["Cerca"]
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 15))
+        searchTab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.typeText("Midnight Blue\n")
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
     func testRevokedWriteSignsOutDuringWishlistAddition() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-write", "--ui-test-revoked-add-want", "--reset-language", "-AppleLanguages", "(it)"]

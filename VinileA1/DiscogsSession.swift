@@ -72,6 +72,19 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return DiscogsClient(oauth: oauth, credentials: credentials)
     }
 
+    private func authenticated<T>(_ operation: (DiscogsClient) async throws -> T) async throws -> T {
+        guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
+        let attempt = generation
+        do {
+            let value = try await operation(client(oauth: oauth, credentials: credentials))
+            guard attempt == generation else { throw CancellationError() }
+            return value
+        } catch {
+            if attempt == generation { _ = sessionWasRevoked(error) }
+            throw error
+        }
+    }
+
     func restore() async {
         defer { restoring = false }
         #if DEBUG
@@ -197,8 +210,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     }
 
     func search(_ query: String, page: Int = 1) async throws -> DiscogsClient.SearchPage {
-        guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        return try await client(oauth: oauth, credentials: credentials).search(query, page: page)
+        try await authenticated { try await $0.search(query, page: page) }
     }
 
     func versions(masterID: Int, page: Int) async throws -> DiscogsClient.VersionsPage {
@@ -212,8 +224,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             ])
         }
         #endif
-        guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        return try await client(oauth: oauth, credentials: credentials).versions(masterID: masterID, page: page)
+        return try await authenticated { try await $0.versions(masterID: masterID, page: page) }
     }
 
     func wants() async throws -> [DiscogsClient.WantsPage.Want] {
@@ -223,17 +234,18 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return []
         }
         #endif
-        guard let credentials, let identity, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        let client = client(oauth: oauth, credentials: credentials)
-        var results: [DiscogsClient.WantsPage.Want] = []
-        var page = 1
-        repeat {
-            let response = try await client.wants(username: identity.username, page: page)
-            results.append(contentsOf: response.wants)
-            page += 1
-            if page > response.pagination.pages { break }
-        } while true
-        return results
+        guard let identity else { throw DiscogsClient.Failure.invalidResponse }
+        return try await authenticated { client in
+            var results: [DiscogsClient.WantsPage.Want] = []
+            var page = 1
+            repeat {
+                let response = try await client.wants(username: identity.username, page: page)
+                results.append(contentsOf: response.wants)
+                page += 1
+                if page > response.pagination.pages { break }
+            } while true
+            return results
+        }
     }
 
     func refreshWants() async {
@@ -249,7 +261,8 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             }, uniquingKeysWith: { first, _ in first })
         } catch {
             guard attempt == generation, revision == wantsRevision else { return }
-            if sessionWasRevoked(error) { return }
+            if let failure = error as? DiscogsClient.Failure,
+               case .http(status: 401, message: _) = failure { return }
             wantedIDs = nil
             wantedMasters = [:]
         }
@@ -447,21 +460,18 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return try JSONDecoder().decode(DiscogsClient.Release.self, from: JSONSerialization.data(withJSONObject: payload))
         }
         #endif
-        guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        return try await client(oauth: oauth, credentials: credentials).release(id: id)
+        return try await authenticated { try await $0.release(id: id) }
     }
 
     func folderNames() async throws -> [Int: String] {
-        guard let credentials, let identity, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        let response = try await client(oauth: oauth, credentials: credentials)
-            .collectionFolders(username: identity.username)
+        guard let identity else { throw DiscogsClient.Failure.invalidResponse }
+        let response = try await authenticated { try await $0.collectionFolders(username: identity.username) }
         return Dictionary(response.folders.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
     func fieldNames() async throws -> [Int: String] {
-        guard let credentials, let identity, let oauth else { throw DiscogsClient.Failure.invalidResponse }
-        let response = try await client(oauth: oauth, credentials: credentials)
-            .collectionFields(username: identity.username)
+        guard let identity else { throw DiscogsClient.Failure.invalidResponse }
+        let response = try await authenticated { try await $0.collectionFields(username: identity.username) }
         return Dictionary(response.fields.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
@@ -1723,6 +1733,15 @@ private final class DiscogsRemovalFixture: URLProtocol {
             return
         }
         if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-write"), ["PUT", "POST", "DELETE"].contains(method) {
+            Self.lock.unlock()
+            let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
+        if method == "GET", (ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-search") && path == "/database/search") ||
+            (ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-fields") && path == "/users/fixture/collection/fields") {
             Self.lock.unlock()
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
