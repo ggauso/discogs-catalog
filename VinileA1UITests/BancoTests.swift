@@ -1,6 +1,65 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testAppearanceChangeKeepsDiscogsSearch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Midnight Blue'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        profile.tap()
+        let appearance = app.switches["Tema scuro"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: 10))
+        let initiallyDark = appearance.value as? String == "1"
+        appearance.tap()
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        XCTAssertEqual(field.value as? String, "Midnight Blue")
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        profile.tap()
+        app.switches["Tema scuro"].tap()
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, initiallyDark ? "1" : "0")
+    }
+
+    func testAppearanceChangeKeepsSelectedCopyAndItsNotes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        all.tap()
+        XCTAssertTrue(app.buttons["collection-copy-102"].waitForExistence(timeout: 10))
+        app.buttons["collection-copy-102"].tap()
+        XCTAssertTrue(app.staticTexts["A2"].waitForExistence(timeout: 8))
+
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        profile.tap()
+        let appearance = app.switches["Tema scuro"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: 10))
+        let initiallyDark = appearance.value as? String == "1"
+        appearance.tap()
+        XCTAssertEqual(appearance.value as? String, initiallyDark ? "0" : "1")
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        XCTAssertTrue(app.staticTexts["A2"].waitForExistence(timeout: 8))
+        app.buttons["Apri edizione"].tap()
+        XCTAssertTrue(app.buttons["Note della copia"].waitForExistence(timeout: 8))
+        app.buttons["Note della copia"].tap()
+        XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        app.buttons["Torna all’edizione"].tap()
+        app.buttons["Alla collezione"].tap()
+        XCTAssertTrue(app.staticTexts["A2"].waitForExistence(timeout: 8))
+        profile.tap()
+        app.switches["Tema scuro"].tap()
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, initiallyDark ? "1" : "0")
+    }
+
     func testDarkAppearanceAcrossSearchWishlistAndListeningForm() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
