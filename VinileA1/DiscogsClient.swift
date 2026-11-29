@@ -26,6 +26,12 @@ struct DiscogsClient {
         let username: String
     }
 
+    struct Profile: Decodable {
+        let id: Int
+        let username: String
+        let avatar_url: String?
+    }
+
     struct Pagination: Decodable {
         let page: Int
         let pages: Int
@@ -226,6 +232,10 @@ struct DiscogsClient {
 
     func identity() async throws -> Identity {
         try await get(path: ["oauth", "identity"])
+    }
+
+    func profile(username: String) async throws -> Profile {
+        try await get(path: ["users", username])
     }
 
     func release(id: Int) async throws -> Release {

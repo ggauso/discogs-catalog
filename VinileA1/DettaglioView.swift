@@ -19,6 +19,7 @@ struct DettaglioView: View {
     @State private var error: String?
     @State private var showingListening = false
     @State private var listeningURLs: [String: URL] = [:]
+    @State private var preferredService = "ask"
     @State private var showingAddCopy = false
     @State private var addMessage: String?
     @State private var addTitle: String?
@@ -219,12 +220,19 @@ struct DettaglioView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, inPannello ? 16 : 24)
                     } else {
-                        ForEach(["Apple Music", "Spotify"], id: \.self) { service in
+                        ForEach(visibleListeningServices, id: \.self) { service in
                             if let url = listeningURLs[service] {
                                 Link("Apri in \(service)", destination: url)
                                     .buttonStyle(AzioneRicercaStyle(primary: false))
                                     .padding(.top, 12)
                             }
+                        }
+                        if listeningURLs.count > 1, preferredService != "ask", listeningURLs[preferredService] != nil {
+                            Menu("Altri servizi") {
+                                ForEach(["Apple Music", "Spotify"].filter { $0 != preferredService }, id: \.self) { service in
+                                    if let url = listeningURLs[service] { Link("Apri in \(service)", destination: url) }
+                                }
+                            }.padding(.top, 12)
                         }
                         Button("Modifica collegamento") { showingListening = true }
                             .padding(.top, 12)
@@ -257,6 +265,7 @@ struct DettaglioView: View {
         .foregroundStyle(inchiostro)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(BarraNavigazioneCarta())
+        .onAppear { refreshListening() }
         .task(id: disco.id) {
             refreshListening()
             await load()
@@ -308,6 +317,7 @@ struct DettaglioView: View {
 
     private func refreshListening() {
         guard let account = session.identity?.id else { return }
+        preferredService = UserDefaults.standard.string(forKey: "musicService.\(account)") ?? "ask"
         var urls: [String: URL] = [:]
         for service in ["Apple Music", "Spotify"] {
             let key = "listening.\(account).\(disco.id).\(service)"
@@ -316,6 +326,13 @@ struct DettaglioView: View {
             }
         }
         listeningURLs = urls
+    }
+
+    private var visibleListeningServices: [String] {
+        if listeningURLs.count > 1, preferredService != "ask", listeningURLs[preferredService] != nil {
+            return [preferredService]
+        }
+        return ["Apple Music", "Spotify"].filter { listeningURLs[$0] != nil }
     }
 
     @MainActor

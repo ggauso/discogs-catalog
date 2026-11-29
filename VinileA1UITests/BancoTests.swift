@@ -1,6 +1,87 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testProfilePreferencesAreIsolatedBetweenFixtures() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-profile-switch", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        XCTAssertTrue(app.staticTexts["@solco_77"].waitForExistence(timeout: 10))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
+        app.buttons["Spotify"].tap()
+        let change = app.buttons["Cambia account"]
+        for _ in 0..<3 where !change.isHittable { app.swipeUp() }
+        change.tap()
+        XCTAssertTrue(app.staticTexts["@lato_b"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Chiedi ogni volta"].exists)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
+        app.buttons["Apple Music"].tap()
+        for _ in 0..<3 where !change.isHittable { app.swipeUp() }
+        change.tap()
+        XCTAssertTrue(app.staticTexts["@solco_77"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Spotify"].exists)
+    }
+
+    func testProfileSwitchCancellationAndSignOutWithFixture() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        XCTAssertTrue(navigationButton(app, section: "Profilo", label: "Profilo").waitForExistence(timeout: 15))
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        let change = app.buttons["Cambia account"]
+        for _ in 0..<5 where !change.isHittable { app.swipeUp() }
+        XCTAssertTrue(change.isHittable)
+        change.tap()
+        XCTAssertTrue(app.alerts["Cambiare account?"].waitForExistence(timeout: 5))
+        app.alerts.buttons["Annulla"].tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].exists)
+        let signOut = app.buttons["Esci da questo iPhone"]
+        for _ in 0..<3 where !signOut.isHittable { app.swipeUp() }
+        XCTAssertTrue(signOut.isHittable)
+        signOut.tap()
+        app.alerts.buttons["Esci"].tap()
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["@fixture"].exists)
+    }
+
+    func testProfileServiceAndAppearancePersist() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        XCTAssertTrue(app.staticTexts["@solco_77"].waitForExistence(timeout: 10))
+        if app.switches["Tema scuro"].value as? String == "1" { app.switches["Tema scuro"].tap() }
+        let light = XCTAttachment(screenshot: app.screenshot())
+        light.name = "Profilo chiaro"; light.lifetime = .keepAlways; add(light)
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
+        app.buttons["Spotify"].tap()
+        XCTAssertTrue(app.staticTexts["Spotify"].waitForExistence(timeout: 5))
+        let dark = app.switches["Tema scuro"]
+        if dark.value as? String != "1" { dark.tap() }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Profilo scuro"; screenshot.lifetime = .keepAlways; add(screenshot)
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        let edition = app.buttons["Apri edizione"]
+        XCTAssertTrue(edition.waitForExistence(timeout: 10))
+        edition.tap()
+        XCTAssertTrue(app.staticTexts["Blue Lights (Volume 1)"].firstMatch.waitForExistence(timeout: 10))
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "Edizione scura"; detail.lifetime = .keepAlways; add(detail)
+        if app.navigationBars.buttons.firstMatch.exists { app.navigationBars.buttons.firstMatch.tap() }
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        let signOut = app.buttons["Esci da questo iPhone"]
+        for _ in 0..<3 where !signOut.isHittable { app.swipeUp() }
+        XCTAssertTrue(signOut.isHittable)
+        app.terminate()
+        app.launch()
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        XCTAssertTrue(app.staticTexts["Spotify"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, "1")
+        app.switches["Tema scuro"].tap()
+    }
+
     private func navigationButton(_ app: XCUIApplication, section: String, label: String) -> XCUIElement {
         let sidebar = app.buttons["side-nav-\(section)"]
         return sidebar.exists ? sidebar : app.buttons[label]

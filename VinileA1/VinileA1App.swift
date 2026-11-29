@@ -28,6 +28,10 @@ struct VinileA1App: App {
         if ProcessInfo.processInfo.arguments.contains("--reset-language") {
             UserDefaults.standard.removeObject(forKey: "appLanguage")
         }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-profile-switch") {
+            UserDefaults.standard.removeObject(forKey: "musicService.-1")
+            UserDefaults.standard.removeObject(forKey: "musicService.-2")
+        }
         if ProcessInfo.processInfo.arguments.contains("--ui-test-reset-copy-timeout") {
             UserDefaults.standard.removeObject(forKey: "collection.pending.-1.102")
             UserDefaults.standard.removeObject(forKey: "collection.added.-1.102")
@@ -36,6 +40,7 @@ struct VinileA1App: App {
     }
 
     @AppStorage("appLanguage") private var language = "system"
+    @AppStorage("appAppearance") private var appearance = "system"
 
     private var locale: Locale {
         if language == "it" || language == "en" { return Locale(identifier: language) }
@@ -44,6 +49,7 @@ struct VinileA1App: App {
 
     var body: some Scene {
         WindowGroup {
+            Group {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain") {
                 KeychainFixture()
@@ -66,7 +72,10 @@ struct VinileA1App: App {
             #else
             DiscogsRoot()
             #endif
-        }.environment(\.locale, locale)
+            }
+            .environment(\.locale, locale)
+            .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+        }
     }
 }
 
@@ -97,6 +106,7 @@ private struct BancoFixture: View {
     let dischi: [Disco]
     @State private var section: Sezione = .collezione
     @State private var indice = 0
+    @State private var profileAccount = -1
     @StateObject private var session = DiscogsSession()
     var body: some View {
         TabView(selection: $section) {
@@ -105,7 +115,16 @@ private struct BancoFixture: View {
                 .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
             CercaDiscogs(session: session).modifier(VisibilitaBarraSistema()).tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
             WishlistDiscogs(session: session).modifier(VisibilitaBarraSistema()).tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
-            ProfileView(username: "solco_77", count: dischi.count, incomplete: false, loading: false, refresh: {}, signOut: {})
+            ProfileView(account: profileAccount, username: profileAccount == -1 ? "solco_77" : "lato_b", avatar: nil,
+                        count: profileAccount == -1 ? dischi.count : 0, wants: profileAccount == -1 ? 4 : 0,
+                        incomplete: false, loading: false, refresh: {},
+                        openCollection: { section = .collezione }, openWishlist: { section = .wishlist },
+                        switchAccount: {
+                            if ProcessInfo.processInfo.arguments.contains("--ui-test-profile-switch") {
+                                profileAccount = profileAccount == -1 ? -2 : -1
+                            }
+                        }, signOut: {})
+                .id(profileAccount)
                 .modifier(VisibilitaBarraSistema())
                 .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
         }.background(carta).tint(ciliegia)
@@ -135,10 +154,15 @@ struct BordoPannelloDuo: ViewModifier {
     }
 }
 
-let carta = Color(red: 0.965, green: 0.941, blue: 0.902)
-let inchiostro = Color(red: 0.19, green: 0.15, blue: 0.13)
-private let secondario = Color(red: 0.40, green: 0.35, blue: 0.31)
-let ciliegia = Color(red: 0.51, green: 0.20, blue: 0.17)
+func coloreTema(chiaro: UIColor, scuro: UIColor) -> Color {
+    Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? scuro : chiaro })
+}
+let carta = coloreTema(chiaro: UIColor(red: 0.965, green: 0.941, blue: 0.902, alpha: 1), scuro: UIColor(red: 0.14, green: 0.125, blue: 0.115, alpha: 1))
+let inchiostro = coloreTema(chiaro: UIColor(red: 0.19, green: 0.15, blue: 0.13, alpha: 1), scuro: UIColor(red: 0.96, green: 0.92, blue: 0.86, alpha: 1))
+private let secondario = coloreTema(chiaro: UIColor(red: 0.40, green: 0.35, blue: 0.31, alpha: 1), scuro: UIColor(red: 0.77, green: 0.71, blue: 0.65, alpha: 1))
+let ciliegia = coloreTema(chiaro: UIColor(red: 0.51, green: 0.20, blue: 0.17, alpha: 1), scuro: UIColor(red: 1, green: 0.62, blue: 0.56, alpha: 1))
+let smalto = Color(red: 0.51, green: 0.20, blue: 0.17)
+let selezioneTema = coloreTema(chiaro: UIColor(red: 0.9176, green: 0.8784, blue: 0.8196, alpha: 1), scuro: UIColor(red: 0.29, green: 0.25, blue: 0.23, alpha: 1))
 private enum Pannello: String, Identifiable {
     case ricerca, dettaglio, recenti
     var id: Self { self }
@@ -237,7 +261,7 @@ struct Collezione: View {
             }
         }
         .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
-        .tint(ciliegia).preferredColorScheme(.light)
+        .tint(ciliegia)
         .fullScreenCover(isPresented: Binding(
             get: { showingNotes && !(sizeClass == .regular && navigazioneLaterale) },
             set: { showingNotes = $0 }
@@ -400,7 +424,7 @@ struct Collezione: View {
                             Button("Apri edizione") { pannello = .dettaglio }
                                 .font(.headline).foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
+                                .background(smalto, in: RoundedRectangle(cornerRadius: 6))
                         }
                         Button { scegli(indice + 1) } label: { freccia("chevron.right") }
                             .accessibilityLabel("Copertina successiva")

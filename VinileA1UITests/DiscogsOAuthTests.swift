@@ -60,6 +60,18 @@ final class DiscogsSearchClientTests: XCTestCase {
         return DiscogsClient(authorization: "test", session: URLSession(configuration: configuration))
     }
 
+    func testProfileUsesAccountEndpointAndAcceptsMissingAvatar() async throws {
+        DiscogsStubProtocol.handler = { request in
+            XCTAssertEqual(request.httpMethod, "GET")
+            XCTAssertEqual(request.url?.path, "/users/collector")
+            return (200, Data(#"{"id":42,"username":"collector"}"#.utf8))
+        }
+        let profile = try await client().profile(username: "collector")
+        XCTAssertEqual(profile.id, 42)
+        XCTAssertEqual(profile.username, "collector")
+        XCTAssertNil(profile.avatar_url)
+    }
+
     func testRemovalTargetsOneCopyAndAcceptsEmptyDiscogsResponse() async throws {
         var paths: [String] = []
         DiscogsStubProtocol.handler = { request in

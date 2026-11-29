@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
     @Published private(set) var identity: DiscogsClient.Identity?
+    @Published private(set) var profile: DiscogsClient.Profile?
     @Published private(set) var copies: [DiscogsClient.CollectionItem] = []
     @Published private(set) var loading = false
     @Published private(set) var restoring = true
@@ -19,7 +20,14 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published private var testPendingRevision = 0
     #endif
 
-    private let keychain = DiscogsKeychain()
+    private let keychain: DiscogsKeychain = {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-removals") {
+            return DiscogsKeychain(service: "it.vinilea1.discogs.fixture")
+        }
+        #endif
+        return DiscogsKeychain()
+    }()
     private let loginLog = Logger(subsystem: "it.vinilea1.banco", category: "DiscogsLogin")
     private var webSession: ASWebAuthenticationSession?
     private var generation = 0
@@ -62,7 +70,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         await connect(credentials, oauth: oauth)
     }
 
-    func signIn() async {
+    func signIn(switchingAccount: Bool = false) async {
         guard !loading else { return }
         guard let oauth else {
             error = "Le credenziali dell’app Discogs non sono configurate."
@@ -77,7 +85,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             let requestToken = try await oauth.requestToken()
             guard attempt == generation else { return }
             stage = "authorization"
-            let callbackURL = try await authorize(url: oauth.authorizationURL(for: requestToken))
+            let callbackURL = try await authorize(url: oauth.authorizationURL(for: requestToken), ephemeral: switchingAccount)
             guard attempt == generation else { return }
             stage = "callback_validation"
             let verifier = try oauth.verifier(from: callbackURL, requestToken: requestToken)
@@ -90,6 +98,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             try keychain.save(credentials)
             self.credentials = credentials
             self.identity = identity
+            Task { await refreshProfile() }
             await loadCollection()
         } catch {
             guard attempt == generation else { return }
@@ -120,6 +129,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         keychain.remove()
         credentials = nil
         identity = nil
+        profile = nil
         copies = []
         nextPage = 1
         progress = nil
@@ -185,6 +195,18 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation, revision == wantsRevision else { return }
             wantedIDs = nil
             wantedMasters = [:]
+        }
+    }
+
+    func refreshProfile() async {
+        guard let credentials, let identity, let oauth else { return }
+        let attempt = generation
+        do {
+            let result = try await client(oauth: oauth, credentials: credentials).profile(username: identity.username)
+            guard attempt == generation, result.id == identity.id else { return }
+            profile = result
+        } catch {
+            // Identity remains usable if the optional profile image cannot be loaded.
         }
     }
 
@@ -387,6 +409,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation else { return }
             self.credentials = credentials
             self.identity = identity
+            Task { await refreshProfile() }
             await loadCollection()
         } catch let failure as DiscogsClient.Failure {
             guard attempt == generation else { return }
@@ -441,7 +464,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return "Errore di connessione. Riprova."
     }
 
-    private func authorize(url: URL) async throws -> URL {
+    private func authorize(url: URL, ephemeral: Bool) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "vinilea1") { [weak self] url, error in
                 Task { @MainActor in
@@ -452,6 +475,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
                 }
             }
             session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = ephemeral
             webSession = session
             if !session.start() {
                 webSession = nil
@@ -471,6 +495,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
 struct DiscogsRoot: View {
     @StateObject private var session = DiscogsSession()
     @State private var confirmSignOut = false
+    @State private var confirmSwitch = false
     @State private var section: Sezione = .collezione
     @State private var indice = 0
 
@@ -525,10 +550,13 @@ struct DiscogsRoot: View {
                     WishlistDiscogs(session: session)
                         .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
-                    ProfileView(username: identity.username, count: session.copies.count,
+                    ProfileView(account: identity.id, username: identity.username, avatar: session.profile?.avatar_url,
+                                count: session.copies.count, wants: session.wantedIDs?.count,
                                 incomplete: session.incomplete, loading: session.loading,
-                                refresh: { Task { await session.refresh() } },
-                                signOut: { confirmSignOut = true })
+                                refresh: { Task { await session.refresh(); await session.refreshWants() } },
+                                openCollection: { section = .collezione }, openWishlist: { section = .wishlist },
+                                switchAccount: { confirmSwitch = true }, signOut: { confirmSignOut = true })
+                        .task { await session.refreshWants() }
                         .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
                 }
@@ -544,10 +572,22 @@ struct DiscogsRoot: View {
         .background(carta.ignoresSafeArea())
         .foregroundStyle(inchiostro)
         .task { await session.restore() }
-        .confirmationDialog("Vuoi uscire da questo iPhone?", isPresented: $confirmSignOut) {
+        .alert("Vuoi uscire da questo iPhone?", isPresented: $confirmSignOut) {
             Button("Esci", role: .destructive) { session.signOut() }
+            Button("Annulla", role: .cancel) {}
         } message: {
             Text("La tua collezione rimane su Discogs.")
+        }
+        .alert("Cambiare account?", isPresented: $confirmSwitch) {
+            Button("Cambia account", role: .destructive) {
+                session.signOut()
+                section = .collezione
+                indice = 0
+                Task { await session.signIn(switchingAccount: true) }
+            }
+            Button("Annulla", role: .cancel) {}
+        } message: {
+            Text("La sessione corrente verrà chiusa su questo iPhone. Potrai accedere con un altro account su Discogs.")
         }
     }
 }
@@ -617,7 +657,7 @@ struct AccessoDiscogsView: View {
                             .frame(maxWidth: .infinity, minHeight: 48)
                     }
                     .foregroundStyle(.white)
-                    .background(ciliegia, in: RoundedRectangle(cornerRadius: 6))
+                    .background(smalto, in: RoundedRectangle(cornerRadius: 6))
                     .disabled(loading)
                     .opacity(loading ? 0.7 : 1)
                     if loading {
@@ -787,10 +827,10 @@ struct NavigazioneAdattiva: ViewModifier {
 
 private struct BarraLaterale: View {
     @Binding var selection: Sezione
-    private let panel = Color(red: 1, green: 0.9765, blue: 0.9373)
-    private let separator = Color(red: 0.8039, green: 0.7529, blue: 0.6863)
-    private let selected = Color(red: 0.9176, green: 0.8784, blue: 0.8196)
-    private let secondary = Color(red: 0.4039, green: 0.3529, blue: 0.3137)
+    private let panel = coloreTema(chiaro: UIColor(red: 1, green: 0.9765, blue: 0.9373, alpha: 1), scuro: UIColor(red: 0.18, green: 0.16, blue: 0.15, alpha: 1))
+    private let separator = coloreTema(chiaro: UIColor(red: 0.8039, green: 0.7529, blue: 0.6863, alpha: 1), scuro: UIColor(red: 0.39, green: 0.34, blue: 0.31, alpha: 1))
+    private let selected = coloreTema(chiaro: UIColor(red: 0.9176, green: 0.8784, blue: 0.8196, alpha: 1), scuro: UIColor(red: 0.29, green: 0.25, blue: 0.23, alpha: 1))
+    private let secondary = coloreTema(chiaro: UIColor(red: 0.4039, green: 0.3529, blue: 0.3137, alpha: 1), scuro: UIColor(red: 0.77, green: 0.71, blue: 0.65, alpha: 1))
 
     var body: some View {
         VStack(spacing: 8) {
@@ -931,7 +971,7 @@ struct CercaDiscogs: View {
                             NavigationLink(value: result.id) { searchRow(result) }
                         }
                     }
-                    .listRowBackground(duoOpen && selected == result.id ? Color(red: 0.9176, green: 0.8784, blue: 0.8196) : carta)
+                    .listRowBackground(duoOpen && selected == result.id ? selezioneTema : carta)
                 }
                 if page > 0 && page < pages && error == nil {
                     Button("Carica altri risultati") { Task { await loadPage(page + 1, id: requestID) } }
@@ -1121,7 +1161,9 @@ private struct RicercaDuoBar: UIViewRepresentable {
     func makeUIView(context: Context) -> UISearchBar {
         let bar = UISearchBar()
         bar.searchBarStyle = .minimal
-        bar.searchTextField.backgroundColor = UIColor(red: 0.94, green: 0.91, blue: 0.86, alpha: 1)
+        bar.searchTextField.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(red: 0.25, green: 0.22, blue: 0.20, alpha: 1) : UIColor(red: 0.94, green: 0.91, blue: 0.86, alpha: 1)
+        }
         bar.searchTextField.layer.cornerRadius = 10
         bar.searchTextField.clipsToBounds = true
         bar.placeholder = String(localized: "Artista, titolo o catalogo", locale: locale)
@@ -1208,7 +1250,7 @@ struct WishlistDiscogs: View {
                             NavigationLink(value: want.id) { wantRow(info) }
                         }
                     }
-                    .listRowBackground(duoOpen && selected == want.id ? Color(red: 0.9176, green: 0.8784, blue: 0.8196) : carta)
+                    .listRowBackground(duoOpen && selected == want.id ? selezioneTema : carta)
                 }
             }
             .listStyle(.plain)
@@ -1342,27 +1384,130 @@ struct LanguagePicker: View {
 }
 
 struct ProfileView: View {
+    let account: Int
     let username: String
+    let avatar: String?
     let count: Int
+    let wants: Int?
     let incomplete: Bool
     let loading: Bool
     let refresh: () -> Void
+    let openCollection: () -> Void
+    let openWishlist: () -> Void
+    let switchAccount: () -> Void
     let signOut: () -> Void
+    @AppStorage private var musicService: String
+    @AppStorage("appAppearance") private var appearance = "system"
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var showingServices = false
+
+    init(account: Int, username: String, avatar: String?, count: Int, wants: Int?, incomplete: Bool, loading: Bool,
+         refresh: @escaping () -> Void, openCollection: @escaping () -> Void, openWishlist: @escaping () -> Void,
+         switchAccount: @escaping () -> Void, signOut: @escaping () -> Void) {
+        self.account = account; self.username = username; self.avatar = avatar; self.count = count; self.wants = wants
+        self.incomplete = incomplete; self.loading = loading; self.refresh = refresh
+        self.openCollection = openCollection; self.openWishlist = openWishlist
+        self.switchAccount = switchAccount; self.signOut = signOut
+        _musicService = AppStorage(wrappedValue: "ask", "musicService.\(account)")
+    }
+
+    private var serviceName: LocalizedStringKey {
+        switch musicService {
+        case "Apple Music": "Apple Music"
+        case "Spotify": "Spotify"
+        default: "Chiedi ogni volta"
+        }
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text("Profilo").font(.system(.largeTitle, design: .serif))
-            Text("@\(username)").font(.title3)
-            Text("\(count) copie in collezione")
-            LanguagePicker()
-            Button(incomplete ? LocalizedStringKey("Riprendi sincronizzazione") : LocalizedStringKey("Aggiorna collezione"), action: refresh)
-                .disabled(loading)
-            if loading { ProgressView() }
-            Button("Esci", role: .destructive, action: signOut)
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Vinile A1").font(.system(.title2, design: .serif))
+                Divider().padding(.top, 16)
+                Text("Profilo").font(.system(.largeTitle, design: .serif)).padding(.top, 16)
+                HStack(spacing: 14) {
+                    AsyncImage(url: avatar.flatMap(URL.init(string:))) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Text(String(username.prefix(1)).uppercased()).font(.title2).foregroundStyle(ciliegia)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(ciliegia.opacity(0.1))
+                    }.frame(width: 60, height: 60).clipShape(Circle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("@\(username)").font(.system(.title2, design: .serif))
+                        Text("Account Discogs collegato").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }.padding(.vertical, 28)
+                Divider()
+                profileRow("Collezione", value: loading || incomplete ? nil : countText(count, singular: " copia", plural: " copie"), action: openCollection)
+                Divider()
+                profileRow("Wishlist", value: wants.map { countText($0, singular: " edizione", plural: " edizioni") }, action: openWishlist)
+                Text("Preferenze").font(.system(.title2, design: .serif)).padding(.top, 28).padding(.bottom, 16)
+                Divider()
+                Button { showingServices = true } label: {
+                    HStack { Text("Servizio musicale"); Spacer(); Text(serviceName).foregroundStyle(.secondary); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+                        .frame(minHeight: 52).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                Divider()
+                Toggle("Tema scuro", isOn: Binding(
+                    get: { appearance == "system" ? colorScheme == .dark : appearance == "dark" },
+                    set: { appearance = $0 ? "dark" : "light" }
+                )).tint(ciliegia).frame(minHeight: 52)
+                Divider()
+                LanguagePicker()
+                Divider()
+                Button(incomplete ? LocalizedStringKey("Riprendi sincronizzazione") : LocalizedStringKey("Aggiorna collezione"), action: refresh)
+                    .disabled(loading).frame(minHeight: 52, alignment: .leading)
+                Divider()
+                Link(destination: URL(string: "https://www.discogs.com/settings/user")!) {
+                    profileAction("Gestisci account su Discogs")
+                }
+                Divider()
+                Button(action: switchAccount) { profileAction("Cambia account") }.buttonStyle(.plain)
+                Divider()
+                Button(action: signOut) { profileAction("Esci da questo iPhone") }.buttonStyle(.plain)
+            }.padding(.horizontal, 20).padding(.vertical, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(24)
+        .background(carta.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showingServices) {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    ForEach(["ask", "Apple Music", "Spotify"], id: \.self) { service in
+                        Button {
+                            musicService = service
+                            showingServices = false
+                        } label: {
+                            HStack {
+                                Text(service == "ask" ? LocalizedStringKey("Chiedi ogni volta") : LocalizedStringKey(service))
+                                Spacer()
+                                if musicService == service { Image(systemName: "checkmark").foregroundStyle(ciliegia) }
+                            }.frame(minHeight: 52).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Divider()
+                    }
+                    Spacer()
+                }.padding(20).background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
+                    .navigationTitle("Servizio musicale").navigationBarTitleDisplayMode(.inline)
+                    .modifier(BarraNavigazioneCarta())
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingServices = false } } }
+            }.tint(ciliegia)
+        }
+    }
+
+    private func countText(_ count: Int, singular: LocalizedStringKey, plural: LocalizedStringKey) -> Text {
+        Text("\(count)") + Text(count == 1 ? singular : plural)
+    }
+
+    private func profileRow(_ title: LocalizedStringKey, value: Text?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack { Text(title); Spacer(); (value ?? Text("—")).foregroundStyle(.secondary); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+                .frame(minHeight: 52).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func profileAction(_ title: LocalizedStringKey) -> some View {
+        HStack { Text(title).fontWeight(.medium); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+            .frame(minHeight: 52).contentShape(Rectangle())
     }
 }
 
