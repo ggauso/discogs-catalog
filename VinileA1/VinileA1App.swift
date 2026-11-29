@@ -102,7 +102,7 @@ private struct KeychainFixture: View {
         Text(result).task {
             let keychain = DiscogsKeychain(service: "it.vinilea1.test.\(UUID().uuidString)")
             let credentials = DiscogsCredentials(token: "test-token", secret: "test-secret")
-            defer { keychain.remove() }
+            defer { try? keychain.remove() }
             do {
                 try keychain.save(credentials)
                 if let stored = keychain.load(), stored.token == credentials.token, stored.secret == credentials.secret {

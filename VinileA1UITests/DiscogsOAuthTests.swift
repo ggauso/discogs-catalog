@@ -1,7 +1,17 @@
 import AuthenticationServices
+import Security
 import XCTest
 
 final class DiscogsOAuthTests: XCTestCase {
+    func testKeychainRemovalReportsFailuresAndAcceptsMissingItem() throws {
+        let failure = DiscogsKeychain(deleteItem: { _ in errSecInteractionNotAllowed })
+        XCTAssertThrowsError(try failure.remove()) { error in
+            XCTAssertEqual((error as NSError).domain, NSOSStatusErrorDomain)
+            XCTAssertEqual((error as NSError).code, Int(errSecInteractionNotAllowed))
+        }
+        let missing = DiscogsKeychain(deleteItem: { _ in errSecItemNotFound })
+        XCTAssertNoThrow(try missing.remove())
+    }
     func testAuthenticationCancellationIsNotANetworkFailure() {
         let cancelled = NSError(domain: ASWebAuthenticationSessionErrorDomain,
                                 code: ASWebAuthenticationSessionError.canceledLogin.rawValue)

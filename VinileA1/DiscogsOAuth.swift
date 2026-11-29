@@ -123,10 +123,13 @@ struct DiscogsOAuth {
 final class DiscogsKeychain {
     private let service: String
     private let account: String
+    private let deleteItem: (CFDictionary) -> OSStatus
 
-    init(service: String = "it.vinilea1.discogs", account: String = "session") {
+    init(service: String = "it.vinilea1.discogs", account: String = "session",
+         deleteItem: @escaping (CFDictionary) -> OSStatus = SecItemDelete) {
         self.service = service
         self.account = account
+        self.deleteItem = deleteItem
     }
 
     func load() -> DiscogsCredentials? {
@@ -157,9 +160,12 @@ final class DiscogsKeychain {
         }
     }
 
-    func remove() {
-        SecItemDelete([kSecClass as String: kSecClassGenericPassword,
-                       kSecAttrService as String: service,
-                       kSecAttrAccount as String: account] as CFDictionary)
+    func remove() throws {
+        let status = deleteItem([kSecClass as String: kSecClassGenericPassword,
+                                 kSecAttrService as String: service,
+                                 kSecAttrAccount as String: account] as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+        }
     }
 }

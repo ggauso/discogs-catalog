@@ -1,5 +1,6 @@
 import AuthenticationServices
 import OSLog
+import Security
 import SwiftUI
 
 @MainActor
@@ -17,6 +18,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published private(set) var wantedMasters: [Int: Int] = [:]
     @Published private(set) var savingRelease = false
     @Published var error: String?
+    @Published var signOutFailure = false
     #if DEBUG
     @Published private var testPendingRevision = 0
     private var testSecondAccount = false
@@ -26,6 +28,9 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     private let keychain: DiscogsKeychain = {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-test-removals") {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain-remove-fails") {
+                return DiscogsKeychain(service: "it.vinilea1.discogs.fixture", deleteItem: { _ in errSecInteractionNotAllowed })
+            }
             return DiscogsKeychain(service: "it.vinilea1.discogs.fixture")
         }
         #endif
@@ -144,11 +149,17 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return ("other", 0)
     }
 
-    func signOut() {
+    @discardableResult
+    func signOut() -> Bool {
+        do {
+            try keychain.remove()
+        } catch {
+            signOutFailure = true
+            return false
+        }
         generation += 1
         wantsRevision += 1
         webSession?.cancel()
-        keychain.remove()
         credentials = nil
         identity = nil
         profile = nil
@@ -162,6 +173,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         loading = false
         savingRelease = false
         retryingRestoration = false
+        return true
     }
 
     func search(_ query: String, page: Int = 1) async throws -> DiscogsClient.SearchPage {
@@ -456,7 +468,13 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         } catch let failure as DiscogsClient.Failure {
             guard attempt == generation else { return }
             if case .http(status: 401, message: _) = failure {
-                keychain.remove()
+                do {
+                    try keychain.remove()
+                } catch {
+                    retryingRestoration = true
+                    self.error = "Impossibile rimuovere l’accesso da questo iPhone. Riprova."
+                    return
+                }
                 retryingRestoration = false
             } else {
                 retryingRestoration = true
@@ -518,7 +536,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     private func sessionWasRevoked(_ error: Error) -> Bool {
         guard let failure = error as? DiscogsClient.Failure,
               case .http(status: 401, message: _) = failure else { return false }
-        signOut()
+        guard signOut() else { return true }
         self.error = "Autorizzazione Discogs revocata. Ricollega l’account."
         return true
     }
@@ -644,14 +662,14 @@ struct DiscogsRoot: View {
         #endif
         .task { await session.restore() }
         .alert("Vuoi uscire da questo iPhone?", isPresented: $confirmSignOut) {
-            Button("Esci", role: .destructive) { session.signOut() }
+            Button("Esci", role: .destructive) { _ = session.signOut() }
             Button("Annulla", role: .cancel) {}
         } message: {
             Text("La tua collezione rimane su Discogs.")
         }
         .alert("Cambiare account?", isPresented: $confirmSwitch) {
             Button("Cambia account", role: .destructive) {
-                session.signOut()
+                guard session.signOut() else { return }
                 section = .collezione
                 indice = 0
                 Task { await session.signIn(switchingAccount: true) }
@@ -659,6 +677,11 @@ struct DiscogsRoot: View {
             Button("Annulla", role: .cancel) {}
         } message: {
             Text("La sessione corrente verrà chiusa su questo iPhone. Potrai accedere con un altro account su Discogs.")
+        }
+        .alert("Uscita non completata", isPresented: $session.signOutFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Impossibile rimuovere l’accesso da questo iPhone. Riprova.")
         }
     }
 }

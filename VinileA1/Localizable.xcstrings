@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Impossibile rimuovere l’accesso da questo iPhone. Riprova.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile rimuovere l’accesso da questo iPhone. Riprova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not remove the account from this iPhone. Try again."
+          }
+        }
+      }
+    },
+    "Uscita non completata": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uscita non completata"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-out incomplete"
+          }
+        }
+      }
+    },
     "Autorizzazione Discogs revocata. Ricollega l’account.": {
       "localizations": {
         "it": {

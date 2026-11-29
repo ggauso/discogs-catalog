@@ -1,6 +1,28 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testKeychainFailureKeepsAccountForSignOutAndSwitch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-keychain-remove-fails", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        let logout = app.buttons["Esci da questo iPhone"]
+        for _ in 0..<4 where !logout.isHittable { app.swipeUp() }
+        logout.tap()
+        app.alerts.buttons["Esci"].tap()
+        XCTAssertTrue(app.alerts["Uscita non completata"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].exists)
+        app.buttons["Cambia account"].tap()
+        app.alerts.buttons["Cambia account"].tap()
+        XCTAssertTrue(app.alerts["Uscita non completata"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].exists)
+    }
+
     func testAccountSwitchKeepsConcurrentWritesIsolated() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", "--ui-test-account-write-race"]
@@ -272,6 +294,15 @@ final class BancoTests: XCTestCase {
         XCTAssertFalse(app.links["Apri in Apple Music"].exists)
         app.buttons["Altri servizi"].tap()
         XCTAssertTrue(app.buttons["Apri in Apple Music"].waitForExistence(timeout: 5))
+    }
+
+    func testRevokedRestorationReportsKeychainRemovalFailure() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked", "--ui-test-keychain-remove-fails", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Impossibile rimuovere l’accesso da questo iPhone. Riprova."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Riprova"].exists)
+        XCTAssertFalse(app.staticTexts["@fixture"].exists)
     }
 
     func testRestorationDistinguishesOfflineFromRevoked() {
