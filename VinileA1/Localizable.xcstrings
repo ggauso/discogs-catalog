@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Autorizzazione Discogs revocata. Ricollega l’account.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autorizzazione Discogs revocata. Ricollega l’account."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discogs authorization was revoked. Reconnect your account."
+          }
+        }
+      }
+    },
+    "Connessione assente. Controlla la rete e riprova.": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connessione assente. Controlla la rete e riprova."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection. Check your network and try again."
+          }
+        }
+      }
+    },
     " copia": {
       "localizations": {
         "it": {

@@ -1,6 +1,34 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testRestorationDistinguishesOfflineFromRevoked() {
+        let offline = XCUIApplication()
+        offline.launchArguments = ["--ui-test-removals", "--ui-test-offline-restore", "--reset-language", "-AppleLanguages", "(it)"]
+        offline.launch()
+        XCTAssertTrue(offline.staticTexts["Connessione assente. Controlla la rete e riprova."].waitForExistence(timeout: 15))
+        offline.buttons["Riprova"].tap()
+        XCTAssertTrue(offline.buttons["Mostra tutti i dischi"].waitForExistence(timeout: 15))
+        offline.terminate()
+
+        let revoked = XCUIApplication()
+        revoked.launchArguments = ["--ui-test-removals", "--ui-test-revoked", "--reset-language", "-AppleLanguages", "(it)"]
+        revoked.launch()
+        XCTAssertTrue(revoked.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(revoked.buttons["Accedi con Discogs"].exists)
+        XCTAssertFalse(revoked.staticTexts["@fixture"].exists)
+    }
+
+    func testRevokedSessionClearsPrivateViews() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-wants", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        if profile.waitForExistence(timeout: 5) { profile.tap() }
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["@fixture"].exists)
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
     func testProfilePreferencesAreIsolatedBetweenFixtures() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-profile-switch", "--reset-language", "-AppleLanguages", "(it)"]
@@ -69,8 +97,16 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Blue Lights (Volume 1)"].firstMatch.waitForExistence(timeout: 10))
         let detail = XCTAttachment(screenshot: app.screenshot())
         detail.name = "Edizione scura"; detail.lifetime = .keepAlways; add(detail)
-        if app.navigationBars.buttons.firstMatch.exists { app.navigationBars.buttons.firstMatch.tap() }
+        if app.buttons["side-nav-Profilo"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.29)).tap()
+        } else if app.navigationBars.buttons.firstMatch.exists {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
         navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        if !app.staticTexts["@solco_77"].waitForExistence(timeout: 3) {
+            navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        }
+        XCTAssertTrue(app.staticTexts["@solco_77"].waitForExistence(timeout: 5))
         let signOut = app.buttons["Esci da questo iPhone"]
         for _ in 0..<3 where !signOut.isHittable { app.swipeUp() }
         XCTAssertTrue(signOut.isHittable)

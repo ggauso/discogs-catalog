@@ -9,6 +9,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published private(set) var copies: [DiscogsClient.CollectionItem] = []
     @Published private(set) var loading = false
     @Published private(set) var restoring = true
+    @Published private(set) var retryingRestoration = false
     @Published private(set) var progress: (Int, Int)?
     @Published private(set) var incomplete = false
     @Published private(set) var wantedIDs: Set<Int>?
@@ -66,7 +67,10 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return
         }
         #endif
-        guard let credentials = keychain.load(), let oauth else { return }
+        guard let credentials = keychain.load(), let oauth else {
+            retryingRestoration = false
+            return
+        }
         await connect(credentials, oauth: oauth)
     }
 
@@ -77,6 +81,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return
         }
         loading = true
+        retryingRestoration = false
         error = nil
         let attempt = generation
         var stage = "request_token"
@@ -138,6 +143,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         wantedMasters = [:]
         error = nil
         loading = false
+        retryingRestoration = false
     }
 
     func search(_ query: String, page: Int = 1) async throws -> DiscogsClient.SearchPage {
@@ -193,6 +199,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             }, uniquingKeysWith: { first, _ in first })
         } catch {
             guard attempt == generation, revision == wantsRevision else { return }
+            if sessionWasRevoked(error) { return }
             wantedIDs = nil
             wantedMasters = [:]
         }
@@ -206,6 +213,8 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation, result.id == identity.id else { return }
             profile = result
         } catch {
+            guard attempt == generation else { return }
+            if sessionWasRevoked(error) { return }
             // Identity remains usable if the optional profile image cannot be loaded.
         }
     }
@@ -409,16 +418,21 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation else { return }
             self.credentials = credentials
             self.identity = identity
+            retryingRestoration = false
             Task { await refreshProfile() }
             await loadCollection()
         } catch let failure as DiscogsClient.Failure {
             guard attempt == generation else { return }
             if case .http(status: 401, message: _) = failure {
                 keychain.remove()
+                retryingRestoration = false
+            } else {
+                retryingRestoration = true
             }
             error = messageKey(for: failure)
         } catch {
             guard attempt == generation else { return }
+            retryingRestoration = true
             self.error = messageKey(for: error)
         }
     }
@@ -449,6 +463,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             error = nil
         } catch {
             guard generation == self.generation else { return }
+            if sessionWasRevoked(error) { return }
             incomplete = true
             self.error = messageKey(for: error)
         }
@@ -459,9 +474,21 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         if (error as NSError).domain == NSOSStatusErrorDomain {
             return "Impossibile salvare l’accesso su questo iPhone. Riprova."
         }
-        if let failure = error as? DiscogsClient.Failure { return failure.errorDescription ?? "Errore di connessione. Riprova." }
+        if let failure = error as? DiscogsClient.Failure {
+            if case .http(status: 401, message: _) = failure { return "Autorizzazione Discogs revocata. Ricollega l’account." }
+            return failure.errorDescription ?? "Errore di connessione. Riprova."
+        }
+        if (error as NSError).domain == NSURLErrorDomain { return "Connessione assente. Controlla la rete e riprova." }
         if let failure = error as? DiscogsOAuth.CallbackError { return failure.errorDescription ?? "Errore di connessione. Riprova." }
         return "Errore di connessione. Riprova."
+    }
+
+    private func sessionWasRevoked(_ error: Error) -> Bool {
+        guard let failure = error as? DiscogsClient.Failure,
+              case .http(status: 401, message: _) = failure else { return false }
+        signOut()
+        self.error = "Autorizzazione Discogs revocata. Ricollega l’account."
+        return true
     }
 
     private func authorize(url: URL, ephemeral: Bool) async throws -> URL {
@@ -560,11 +587,15 @@ struct DiscogsRoot: View {
                         .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Profilo", systemImage: Sezione.profilo.icon) }.tag(Sezione.profilo)
                 }
+                .id(identity.id)
                 .modifier(NavigazioneAdattiva(selection: $section))
 
             } else {
-                AccessoDiscogsView(loading: session.loading, error: session.error) {
-                    Task { await session.signIn() }
+                AccessoDiscogsView(loading: session.loading, error: session.error, retryRestore: session.retryingRestoration) {
+                    Task {
+                        if session.retryingRestoration { await session.restore() }
+                        else { await session.signIn() }
+                    }
                 }
             }
         }
@@ -595,6 +626,7 @@ struct DiscogsRoot: View {
 struct AccessoDiscogsView: View {
     let loading: Bool
     let error: String?
+    var retryRestore = false
     let signIn: () -> Void
     var loadSamples = true
     @State private var examples: [Disco] = (0..<4).map {
@@ -651,7 +683,7 @@ struct AccessoDiscogsView: View {
 
                     Spacer(minLength: 36)
                     Button(action: signIn) {
-                        Text(error == DiscogsOAuth.cancelledMessage
+                        Text(retryRestore ? LocalizedStringKey("Riprova") : error == DiscogsOAuth.cancelledMessage
                              ? LocalizedStringKey("Riprova con Discogs") : LocalizedStringKey("Accedi con Discogs"))
                             .font(.custom("HelveticaNeue-Medium", size: 17, relativeTo: .body))
                             .frame(maxWidth: .infinity, minHeight: 48)
@@ -1518,6 +1550,7 @@ private final class DiscogsRemovalFixture: URLProtocol {
     private static var instances = ProcessInfo.processInfo.arguments.contains("--ui-test-add-then-remove") ? [] : [101, 102]
     private static var wanted = true
     private static var failedWantRemoval = false
+    private static var failedIdentityOnce = false
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -1526,6 +1559,12 @@ private final class DiscogsRemovalFixture: URLProtocol {
         Self.lock.lock()
         let path = request.url!.path
         let method = request.httpMethod ?? "GET"
+        if path == "/oauth/identity", ProcessInfo.processInfo.arguments.contains("--ui-test-offline-restore"), !Self.failedIdentityOnce {
+            Self.failedIdentityOnce = true
+            Self.lock.unlock()
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
         var status = 200
         var body: [String: Any] = [:]
         let fixtureTitle = ProcessInfo.processInfo.arguments.contains("--ui-test-long-title")
@@ -1536,7 +1575,8 @@ private final class DiscogsRemovalFixture: URLProtocol {
         let pagination: [String: Int] = ["page": 1, "pages": 1, "items": Self.instances.count]
         switch (method, path) {
         case ("GET", "/oauth/identity"):
-            body = ["id": 777, "username": "fixture"]
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked") { status = 401 }
+            else { body = ["id": 777, "username": "fixture"] }
         case ("GET", "/database/search"):
             body = ["pagination": ["page": 1, "pages": 1, "items": 1], "results": [[
                 "id": 42, "title": "Kenny Burrell - Midnight Blue", "year": "1963",
@@ -1561,8 +1601,11 @@ private final class DiscogsRemovalFixture: URLProtocol {
             body = ["id": 42, "title": fixtureTitle, "artists": [["name": "Kenny Burrell"]],
                     "tracklist": [["position": "A1", "title": "Chitlins Con Carne"]]]
         case ("GET", "/users/fixture/wants"):
-            body = ["pagination": ["page": 1, "pages": 1, "items": Self.wanted ? 1 : 0],
-                    "wants": Self.wanted ? [["id": 42, "basic_information": info]] : []]
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-wants") { status = 401 }
+            else {
+                body = ["pagination": ["page": 1, "pages": 1, "items": Self.wanted ? 1 : 0],
+                        "wants": Self.wanted ? [["id": 42, "basic_information": info]] : []]
+            }
         case ("DELETE", "/users/fixture/collection/folders/2/releases/42/instances/102"):
             Self.instances.removeAll { $0 == 102 }; status = 204
         case ("DELETE", "/users/fixture/collection/folders/1/releases/42/instances/101"):
