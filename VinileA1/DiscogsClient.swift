@@ -41,6 +41,7 @@ struct DiscogsClient {
             let format: [String]?
             let catno: String?
             let cover_image: String?
+            var thumb: String? = nil
             var country: String? = nil
             var label: [String]? = nil
             var type: String? = nil
@@ -147,6 +148,7 @@ struct DiscogsClient {
             let formats: [Format]?
             let cover_image: String?
             var master_id: Int? = nil
+            var thumb: String? = nil
         }
 
         struct Note: Decodable {
@@ -257,6 +259,14 @@ struct DiscogsClient {
         try await request(path: ["users", username, "wants", String(releaseID)], method: "PUT")
     }
 
+    func removeCopy(username: String, folderID: Int, releaseID: Int, instanceID: Int) async throws {
+        let _: WriteResponse = try await request(path: ["users", username, "collection", "folders", String(folderID), "releases", String(releaseID), "instances", String(instanceID)], method: "DELETE")
+    }
+
+    func removeWant(username: String, releaseID: Int) async throws {
+        let _: WriteResponse = try await request(path: ["users", username, "wants", String(releaseID)], method: "DELETE")
+    }
+
     private func get<Response: Decodable>(path: [String], query: [URLQueryItem] = []) async throws -> Response {
         try await request(path: path, query: query, method: "GET")
     }
@@ -279,6 +289,7 @@ struct DiscogsClient {
             let message = try? JSONDecoder().decode(ErrorBody.self, from: data).message
             throw Failure.http(status: http.statusCode, message: message)
         }
+        if data.isEmpty, Response.self == WriteResponse.self { return WriteResponse() as! Response }
         return try JSONDecoder().decode(Response.self, from: data)
     }
 }

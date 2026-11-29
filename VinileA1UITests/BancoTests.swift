@@ -98,6 +98,220 @@ final class BancoTests: XCTestCase {
         app.buttons["Chiudi"].tap()
         XCTAssertEqual(demo.value as? String, "Roots & Herbs")
     }
+    func testSplashShowsOnlyAnAccessibleLoadingDisc() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-splash", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.otherElements["Ripristino della sessione"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Vinile A1"].exists)
+        XCTAssertFalse(app.staticTexts["Ripristino della sessione"].exists)
+    }
+
+    func testRemoveOnlySecondCopyWithDifferentNotes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["2 copie"].waitForExistence(timeout: 15))
+        app.buttons["Copertina successiva"].tap()
+        app.buttons["Apri edizione"].tap()
+        let notes = app.buttons["Note della copia"]
+        XCTAssertTrue(notes.waitForExistence(timeout: 8))
+        notes.tap()
+        XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        app.buttons["Torna all’edizione"].tap()
+        app.buttons["Rimuovi questa copia"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["1 copia"].waitForExistence(timeout: 10))
+        app.buttons["Apri edizione"].tap()
+        app.buttons["Note della copia"].tap()
+        XCTAssertTrue(app.staticTexts["Prima copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Casa"].exists)
+        app.buttons["Torna all’edizione"].tap()
+        app.buttons["Rimuovi questa copia"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["Nessun disco in collezione"].waitForExistence(timeout: 10))
+    }
+
+    func testFailedWishlistRemovalCanBeRetriedWithoutChangingCopies() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["2 copie"].waitForExistence(timeout: 15))
+        navigationButton(app, section: "Wishlist", label: "Wishlist").tap()
+        let title = app.staticTexts["Midnight Blue"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        app.buttons["Rimuovi dalla wishlist"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.alerts["Rimozione non confermata"].waitForExistence(timeout: 8))
+        app.alerts.buttons["OK"].tap()
+        app.buttons["Rimuovi dalla wishlist"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["La wishlist è vuota"].waitForExistence(timeout: 10))
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        XCTAssertTrue(app.staticTexts["2 copie"].waitForExistence(timeout: 8))
+    }
+
+    func testAddingThenRetryingWishlistRemovalDoesNotDuplicateCopy() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-add-then-remove", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Nessun disco in collezione"].waitForExistence(timeout: 15))
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let result = app.staticTexts["Kenny Burrell - Midnight Blue"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 8))
+        result.tap()
+        let add = app.buttons["Aggiungi alla collezione"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 8)); add.tap()
+        XCTAssertTrue(app.navigationBars["Aggiungi copia"].waitForExistence(timeout: 8))
+        let confirmAdd = app.buttons["Aggiungi alla collezione"].firstMatch
+        XCTAssertTrue(confirmAdd.waitForExistence(timeout: 8)); confirmAdd.tap()
+        XCTAssertTrue(app.staticTexts["Copia aggiunta"].waitForExistence(timeout: 10))
+        app.buttons["Cerca un altro disco"].tap()
+        navigationButton(app, section: "Wishlist", label: "Wishlist").tap()
+        let want = app.staticTexts["Midnight Blue"].firstMatch
+        XCTAssertTrue(want.waitForExistence(timeout: 8)); want.tap()
+        app.buttons["Rimuovi dalla wishlist"].tap(); app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.alerts["Rimozione non confermata"].waitForExistence(timeout: 8))
+        app.alerts.buttons["OK"].tap()
+        app.buttons["Rimuovi dalla wishlist"].tap(); app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["La wishlist è vuota"].waitForExistence(timeout: 10))
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        XCTAssertTrue(app.staticTexts["1 copia"].waitForExistence(timeout: 8))
+    }
+
+    func testCollectionListAndDetailHierarchy() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Ultimi dischi aggiunti"].exists)
+        let home = XCTAttachment(screenshot: app.screenshot())
+        home.name = "Jukebox comandi"; home.lifetime = .keepAlways; add(home)
+        all.tap()
+        XCTAssertTrue(app.navigationBars["Tutta la collezione"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["collection-copy-101"].exists)
+        XCTAssertTrue(app.buttons["collection-copy-102"].exists)
+        let list = XCTAttachment(screenshot: app.screenshot())
+        list.name = "Lista collezione"; list.lifetime = .keepAlways; add(list)
+        app.buttons["collection-copy-102"].tap()
+        app.buttons["Apri edizione"].tap()
+        XCTAssertTrue(app.buttons["Note della copia"].waitForExistence(timeout: 8))
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "Dettaglio copia"; detail.lifetime = .keepAlways; add(detail)
+        app.buttons["Note della copia"].tap()
+        XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        app.buttons["Torna all’edizione"].tap()
+        app.buttons["Alla collezione"].tap()
+        XCTAssertTrue(app.staticTexts["A2"].waitForExistence(timeout: 8))
+    }
+
+    func testDuoOpenCollectionListAndDetailHierarchy() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        guard app.frame.width >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
+        XCTAssertTrue(app.buttons["Ultimi dischi aggiunti"].exists)
+        let left = app.descendants(matching: .any)["duo-banco-panel"]
+        let right = app.descendants(matching: .any)["duo-detail-panel"]
+        XCTAssertTrue(left.waitForExistence(timeout: 8))
+        XCTAssertTrue(right.exists)
+        let halfWidth = left.frame.width
+        let leftEdge = left.frame.maxX
+        XCTAssertEqual(halfWidth, right.frame.width, accuracy: 8,
+                       "Le due metà fisiche hanno la stessa larghezza")
+        XCTAssertTrue(app.staticTexts["Jukebox"].firstMatch.isHittable)
+        XCTAssertTrue(app.staticTexts["Edizione in collezione"].isHittable)
+        let home = XCTAttachment(screenshot: app.screenshot())
+        home.name = "Duo aperto Jukebox"; home.lifetime = .keepAlways; add(home)
+        all.tap()
+        XCTAssertTrue(app.buttons["collection-copy-102"].waitForExistence(timeout: 8))
+        let list = XCTAttachment(screenshot: app.screenshot())
+        list.name = "Duo aperto lista"; list.lifetime = .keepAlways; add(list)
+        app.buttons["collection-copy-102"].tap()
+        XCTAssertTrue(app.staticTexts["A2"].waitForExistence(timeout: 8))
+        let note = app.buttons["Note della copia"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 8))
+        if !note.isHittable { left.swipeUp() }
+        XCTAssertTrue(note.isHittable)
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "Duo aperto dettaglio"; detail.lifetime = .keepAlways; add(detail)
+        note.tap()
+        XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        let notesPanel = app.descendants(matching: .any)["copy-notes-panel"]
+        XCTAssertTrue(notesPanel.exists)
+        XCTAssertEqual(left.frame.width, halfWidth, accuracy: 8)
+        XCTAssertEqual(notesPanel.frame.maxX, right.frame.maxX, accuracy: 8)
+        XCTAssertTrue(app.staticTexts["Jukebox"].firstMatch.exists)
+        app.buttons["Chiudi"].tap()
+        app.buttons["side-nav-Cerca"].tap()
+        let searchPanel = app.descendants(matching: .any)["search-list-panel"]
+        XCTAssertTrue(searchPanel.waitForExistence(timeout: 8))
+        XCTAssertEqual(searchPanel.frame.width, halfWidth, accuracy: 8, "Ricerca mantiene la divisione 50/50")
+        let searchField = app.searchFields.firstMatch
+        XCTAssertTrue(searchField.waitForExistence(timeout: 8))
+        XCTAssertLessThan(leftEdge - searchField.frame.maxX, 48, "La ricerca utilizza la larghezza disponibile")
+        app.buttons["side-nav-Wishlist"].tap()
+        let wishlistPanel = app.descendants(matching: .any)["wishlist-list-panel"]
+        XCTAssertTrue(wishlistPanel.waitForExistence(timeout: 8))
+        XCTAssertEqual(wishlistPanel.frame.width, halfWidth, accuracy: 8, "Wishlist mantiene la divisione 50/50")
+    }
+
+    func testDuoOpenLargeTextKeepsActionsReachable() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-long-title", "--reset-language", "-AppleLanguages", "(it)",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        guard app.frame.width >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
+        let left = app.descendants(matching: .any)["duo-banco-panel"]
+        XCTAssertTrue(app.staticTexts["Wham! Bang! Pow! Let's Rock Out!"].exists)
+        for _ in 0..<3 where !all.isHittable { left.swipeUp() }
+        XCTAssertTrue(all.isHittable)
+        let note = app.buttons["Note della copia"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 8))
+        if !note.isHittable { left.swipeUp() }
+        XCTAssertTrue(note.isHittable)
+        note.tap()
+        XCTAssertTrue(app.staticTexts["Prima copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Chiudi"].isHittable)
+    }
+
+    func testFullCollectionListAndWishlistRemovalAreDiscoverable() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 15))
+        all.tap()
+        XCTAssertTrue(app.navigationBars["Tutta la collezione"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["The African Beat"].exists)
+        app.buttons["Chiudi"].tap()
+        let wishlist = app.buttons["side-nav-Wishlist"]
+        if wishlist.exists { wishlist.tap() } else { app.buttons["Wishlist"].tap() }
+        let title = app.staticTexts["The African Beat"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        let remove = app.buttons["Rimuovi dalla wishlist"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        remove.tap()
+        XCTAssertTrue(app.buttons["Rimuovi"].waitForExistence(timeout: 5))
+    }
+
     func testWishlistOpensTheSelectedEdition() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
@@ -187,6 +401,28 @@ final class BancoTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "Midnight Blue")
     }
 
+    func testDuoClosedReturnsToWishlist() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let navigation = app.buttons["side-nav-Wishlist"]
+        guard navigation.waitForExistence(timeout: 10), app.frame.width < 600 else {
+            throw XCTSkip("Richiede il display Duo chiuso")
+        }
+        navigation.tap()
+        let title = app.staticTexts["The African Beat"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        let back = app.buttons["Alla wishlist"]
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        XCTAssertTrue(back.isHittable)
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Wishlist"].waitForExistence(timeout: 8))
+        XCTAssertTrue(title.isHittable)
+        title.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+    }
+
     func testDuoClosedReturnsFromComparedEdition() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
@@ -216,6 +452,8 @@ final class BancoTests: XCTestCase {
     }
 
     func testDuoOpenEditingQueryClearsComparedVersions() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
         app.launch()
@@ -237,6 +475,8 @@ final class BancoTests: XCTestCase {
     }
 
     func testDuoOpenChoosingAnotherResultReplacesComparedEdition() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-search-editions", "--ui-test-versions", "--reset-language", "-AppleLanguages", "(it)"]
         app.launch()

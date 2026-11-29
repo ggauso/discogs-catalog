@@ -5,10 +5,12 @@ struct DettaglioView: View {
     @ObservedObject var session: DiscogsSession
     var publicClient: DiscogsClient? = nil
     var demo = false
+    var inWishlist = false
     var inPannello = false
     var searchMasterID: Int? = nil
     var onSearchAgain: (() -> Void)? = nil
     var onReturnToResults: (() -> Void)? = nil
+    var returnLabel: LocalizedStringKey = "Ai risultati"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
 
@@ -22,6 +24,9 @@ struct DettaglioView: View {
     @State private var addTitle: String?
     @State private var addedFolder: String?
     @State private var showingConfirmation = false
+    @State private var confirmRemoval = false
+    @State private var removalError = false
+    @Environment(\.dismiss) private var dismiss
 
     private var copyCount: Int { session.copies.filter { $0.id == disco.id }.count }
 
@@ -61,7 +66,7 @@ struct DettaglioView: View {
             VStack(alignment: .leading, spacing: 0) {
                 if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
                     Button(action: onReturnToResults) {
-                        Label("Ai risultati", systemImage: "chevron.left")
+                        Label(returnLabel, systemImage: "chevron.left")
                             .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
@@ -115,35 +120,27 @@ struct DettaglioView: View {
                     row("Catalogo", value: catalog)
                     Divider()
                 }
-                if disco.instanceID != nil && !inPannello {
-                NavigationLink {
-                    NoteCopiaView(disco: disco, session: session)
-                } label: {
-                    HStack {
-                        Text("Note della copia")
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.footnote)
+                if (disco.instanceID != nil && !inPannello) || (!demo && masterID != nil) {
+                    VStack(spacing: 8) {
+                        if disco.instanceID != nil && !inPannello {
+                            NavigationLink {
+                                NoteCopiaView(disco: disco, session: session)
+                            } label: {
+                                Label("Note della copia", systemImage: "note.text")
+                            }
+                            .buttonStyle(AzioneRicercaStyle(primary: false))
+                        }
+                        if !demo, let masterID {
+                            NavigationLink {
+                                VersioniDiscogs(masterID: masterID, title: displayedDisco.title, artist: displayedDisco.artist, session: session,
+                                               onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults, returnLabel: returnLabel)
+                            } label: {
+                                Label("Confronta le versioni", systemImage: "square.stack")
+                            }
+                            .buttonStyle(AzioneRicercaStyle(primary: false))
+                        }
                     }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Divider()
-                }
-
-                if !demo, let masterID {
-                    NavigationLink {
-                        VersioniDiscogs(masterID: masterID, title: displayedDisco.title, artist: displayedDisco.artist, session: session,
-                                       onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults)
-                    } label: {
-                        HStack {
-                            Text("Confronta le versioni")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.footnote)
-                        }.frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    Divider()
+                    .padding(.vertical, 16)
                 }
                 if !demo && disco.instanceID == nil {
                     VStack(alignment: .leading, spacing: 8) {
@@ -191,7 +188,7 @@ struct DettaglioView: View {
                     .padding(.bottom, 12)
 
                 if loading {
-                    ProgressView("Caricamento della scaletta")
+                    CaricamentoVinile(titolo: "Caricamento della scaletta")
                 } else if let error {
                     Text(LocalizedStringKey(error)).font(.footnote)
                     Button("Riprova") { Task { await load() } }
@@ -217,15 +214,10 @@ struct DettaglioView: View {
 
                 if !demo {
                     if listeningURLs.isEmpty {
-                        if inPannello {
-                            Button("Collega album o playlist") { showingListening = true }
-                                .frame(minHeight: 44).padding(.top, 16)
-                        } else {
-                            Button("Collega album o playlist") { showingListening = true }
-                                .buttonStyle(AzioneRicercaStyle(primary: false))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 24)
-                        }
+                        Button("Collega album o playlist") { showingListening = true }
+                            .buttonStyle(AzioneRicercaStyle(primary: false))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, inPannello ? 16 : 24)
                     } else {
                         ForEach(["Apple Music", "Spotify"], id: \.self) { service in
                             if let url = listeningURLs[service] {
@@ -240,6 +232,19 @@ struct DettaglioView: View {
 
                 }
 
+                if !demo && (disco.instanceID != nil || inWishlist || session.wantedIDs?.contains(disco.id) == true) {
+                    Divider().padding(.top, 28)
+                    Button(role: .destructive) {
+                        confirmRemoval = true
+                    } label: {
+                        Label(disco.instanceID != nil ? LocalizedStringKey("Rimuovi questa copia") : LocalizedStringKey("Rimuovi dalla wishlist"), systemImage: "trash")
+                            .frame(minHeight: 44)
+                    }
+                    .disabled(session.savingRelease)
+                    .foregroundStyle(ciliegia)
+                    .padding(.top, 8)
+                }
+
                 Link("Data provided by Discogs.", destination: disco.url)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -251,16 +256,17 @@ struct DettaglioView: View {
         .background(carta.ignoresSafeArea())
         .foregroundStyle(inchiostro)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(BarraNavigazioneCarta())
         .task(id: disco.id) {
             refreshListening()
             await load()
         }
-        .sheet(isPresented: $showingListening, onDismiss: refreshListening) {
+        .fullScreenCover(isPresented: $showingListening, onDismiss: refreshListening) {
             if let account = session.identity?.id {
                 CollegaAscoltoView(account: account, release: disco.id)
             }
         }
-        .sheet(isPresented: $showingAddCopy, onDismiss: {
+        .fullScreenCover(isPresented: $showingAddCopy, onDismiss: {
             if addTitle == "Copia aggiunta" || addTitle == "Seconda copia aggiunta" || addTitle == "Altra copia aggiunta" { showingConfirmation = true }
         }) {
             AggiungiCopiaView(disco: displayedDisco, session: session, edition: edition, catalog: catalog, copyCount: copyCount) { title, message, folder in
@@ -272,6 +278,19 @@ struct DettaglioView: View {
         .fullScreenCover(isPresented: $showingConfirmation, onDismiss: { addTitle = nil }) {
             ConfermaAggiuntaView(title: addTitle ?? "", disco: displayedDisco, edition: edition, catalog: catalog, folder: addedFolder, onSearchAgain: onSearchAgain)
         }
+        .confirmationDialog(disco.instanceID != nil ? "Rimuovere questa copia dalla collezione?" : "Rimuovere questa edizione dalla wishlist?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+            Button("Rimuovi", role: .destructive) {
+                Task {
+                    let success: Bool
+                    if let instance = disco.instanceID { success = await session.removeCopy(instanceID: instance) }
+                    else { success = await session.removeWant(releaseID: disco.id) }
+                    if success { dismiss() } else { removalError = true }
+                }
+            }
+        }
+        .alert("Rimozione non confermata", isPresented: $removalError) {
+            Button("OK", role: .cancel) { }
+        } message: { Text("Controlla lo stato su Discogs prima di riprovare.") }
         .alert(LocalizedStringKey(addTitle ?? ""), isPresented: Binding(get: { addTitle == "Wishlist non aggiornata" }, set: { if !$0 { addTitle = nil } })) {
             Button("OK", role: .cancel) { addTitle = nil }
         } message: { Text(LocalizedStringKey(addMessage ?? "")) }
@@ -379,6 +398,7 @@ private struct ConfermaAggiuntaView: View {
             }
             .background(carta.ignoresSafeArea())
             .foregroundStyle(inchiostro)
+            .modifier(BarraNavigazioneCarta())
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } } }
         }
     }
@@ -456,6 +476,7 @@ struct AggiungiCopiaView: View {
             .background(carta.ignoresSafeArea())
             .foregroundStyle(inchiostro)
             .navigationTitle("Aggiungi copia")
+            .modifier(BarraNavigazioneCarta())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } } }
             .task { await loadFolders() }
@@ -535,6 +556,7 @@ struct VersioniDiscogs: View {
     @ObservedObject var session: DiscogsSession
     var onSearchAgain: (() -> Void)? = nil
     var onReturnToResults: (() -> Void)? = nil
+    var returnLabel: LocalizedStringKey = "Ai risultati"
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
     @State private var versions: [DiscogsClient.VersionsPage.Version] = []
@@ -546,7 +568,7 @@ struct VersioniDiscogs: View {
     var body: some View {
         List {
             if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
-                Button(action: onReturnToResults) { Label("Ai risultati", systemImage: "chevron.left") }
+                Button(action: onReturnToResults) { Label(returnLabel, systemImage: "chevron.left") }
                     .foregroundStyle(ciliegia)
                     .listRowBackground(carta)
             }
@@ -555,7 +577,7 @@ struct VersioniDiscogs: View {
                     DettaglioView(disco: Disco(id: version.id, instanceID: nil, title: version.title ?? title,
                         artist: artist, format: version.displayFormat, code: version.catno ?? "",
                         cover: version.thumb ?? "", year: Int(version.released ?? "") ?? 0,
-                        label: version.label), session: session, onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults)
+                        label: version.label), session: session, onSearchAgain: onSearchAgain, onReturnToResults: onReturnToResults, returnLabel: returnLabel)
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(version.title ?? title)
@@ -575,7 +597,7 @@ struct VersioniDiscogs: View {
                 }
                 .listRowBackground(carta)
             }
-            if loading { ProgressView("Caricamento delle versioni").listRowBackground(carta) }
+            if loading { CaricamentoVinile(titolo: "Caricamento delle versioni").listRowBackground(carta) }
             if error { Button("Riprova") { Task { await load() } }.listRowBackground(carta) }
             if !loading && !error && page < pages {
                 Button("Carica altre versioni") { Task { await load() } }.listRowBackground(carta)
@@ -586,6 +608,7 @@ struct VersioniDiscogs: View {
         .scrollContentBackground(.hidden)
         .background(carta)
         .navigationTitle("Versioni")
+        .modifier(BarraNavigazioneCarta())
         .task { if page == 0 { await load() } }
     }
 
@@ -605,6 +628,7 @@ struct VersioniDiscogs: View {
 struct NoteCopiaView: View {
     let disco: Disco
     @ObservedObject var session: DiscogsSession
+    var mostraRitorno = true
 
     @Environment(\.dismiss) private var dismiss
     @State private var fieldNames: [Int: String] = [:]
@@ -647,16 +671,19 @@ struct NoteCopiaView: View {
                     Text("Alcuni dati della copia non sono disponibili.")
                         .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
                 }
-                Button("Torna all’edizione") { dismiss() }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 36)
+                if mostraRitorno {
+                    Button("Torna all’edizione") { dismiss() }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 36)
+                }
             }
             .padding(.horizontal, 20)
         }
         .background(carta.ignoresSafeArea())
         .foregroundStyle(inchiostro)
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(BarraNavigazioneCarta())
         .task {
             do { fieldNames = try await session.fieldNames() }
             catch { loadError = true }
@@ -714,6 +741,7 @@ struct CollegaAscoltoView: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                .listRowBackground(carta)
                 Section {
                     Button("Salva collegamento") {
                         guard let destination else { return }
@@ -723,6 +751,7 @@ struct CollegaAscoltoView: View {
                     }
                     .disabled(destination == nil)
                 }
+                .listRowBackground(carta)
                 Section("Collegamenti salvati") {
                     ForEach(["Apple Music", "Spotify"], id: \.self) { service in
                         let key = "listening.\(account).\(release).\(service)"
@@ -734,13 +763,17 @@ struct CollegaAscoltoView: View {
                         }
                     }
                 }
+                .listRowBackground(carta)
             }
+            .scrollContentBackground(.hidden)
+            .background(carta.ignoresSafeArea())
             .onAppear {
                 savedServices = Set(["Apple Music", "Spotify"].filter {
                     UserDefaults.standard.string(forKey: "listening.\(account).\(release).\($0)") != nil
                 })
             }
             .navigationTitle("Collega ascolto")
+            .modifier(BarraNavigazioneCarta())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

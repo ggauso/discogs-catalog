@@ -60,6 +60,29 @@ final class DiscogsSearchClientTests: XCTestCase {
         return DiscogsClient(authorization: "test", session: URLSession(configuration: configuration))
     }
 
+    func testRemovalTargetsOneCopyAndAcceptsEmptyDiscogsResponse() async throws {
+        var paths: [String] = []
+        DiscogsStubProtocol.handler = { request in
+            XCTAssertEqual(request.httpMethod, "DELETE")
+            paths.append(request.url!.path)
+            return (204, Data())
+        }
+        let client = client()
+        try await client.removeCopy(username: "collector", folderID: 7, releaseID: 42, instanceID: 102)
+        try await client.removeWant(username: "collector", releaseID: 42)
+        XCTAssertEqual(paths, ["/users/collector/collection/folders/7/releases/42/instances/102", "/users/collector/wants/42"])
+    }
+
+    func testRemovalFailureIsReported() async throws {
+        DiscogsStubProtocol.handler = { _ in (503, Data()) }
+        do {
+            try await client().removeWant(username: "collector", releaseID: 42)
+            XCTFail("A failed removal must not be treated as successful")
+        } catch DiscogsClient.Failure.http(let status, _) {
+            XCTAssertEqual(status, 503)
+        }
+    }
+
     func testSearchAndVersionsPreserveEditionDifferencesAndPage() async throws {
         DiscogsStubProtocol.handler = { request in
             let components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!

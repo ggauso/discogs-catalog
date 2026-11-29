@@ -2113,6 +2113,22 @@
         }
       }
     },
+    "Alla wishlist": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alla wishlist"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to wishlist"
+          }
+        }
+      }
+    },
     "Ai risultati": {
       "localizations": {
         "it": {
@@ -2141,6 +2157,136 @@
           "stringUnit": {
             "state": "translated",
             "value": "A new copy was found (ID %@). Check on Discogs that it is the one you just added."
+          }
+        }
+      }
+    },
+    "Ripristino della sessione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring session"
+          }
+        }
+      }
+    },
+    "Mostra tutti i dischi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all records"
+          }
+        }
+      }
+    },
+    "Rimuovi questa copia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this copy"
+          }
+        }
+      }
+    },
+    "Rimuovi dalla wishlist": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from wishlist"
+          }
+        }
+      }
+    },
+    "Rimuovere questa copia dalla collezione?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this copy from the collection?"
+          }
+        }
+      }
+    },
+    "Rimuovere questa edizione dalla wishlist?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this edition from the wishlist?"
+          }
+        }
+      }
+    },
+    "Rimuovi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Rimozione non confermata": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal not confirmed"
+          }
+        }
+      }
+    },
+    "Controlla lo stato su Discogs prima di riprovare.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the status on Discogs before trying again."
+          }
+        }
+      }
+    },
+    "Caricamento dei risultati": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading results"
+          }
+        }
+      }
+    },
+    "1 copia": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 copy"
+          }
+        }
+      }
+    },
+    "Tutti i dischi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All records"
+          }
+        }
+      }
+    },
+    "Recenti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recent"
           }
         }
       }

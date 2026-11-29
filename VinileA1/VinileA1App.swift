@@ -47,6 +47,8 @@ struct VinileA1App: App {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--ui-test-keychain") {
                 KeychainFixture()
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-splash") {
+                SplashVinile().background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
             } else if ProcessInfo.processInfo.arguments.contains("--ui-test-login") {
                 AccessoDiscogsView(loading: false, error: nil, signIn: {},
                                    loadSamples: ProcessInfo.processInfo.arguments.contains("--ui-test-live-covers"))
@@ -112,6 +114,27 @@ private struct BancoFixture: View {
 }
 #endif
 
+let larghezzaNavigazioneLaterale: CGFloat = 78
+func larghezzaMetaDuo(_ larghezzaContenuto: CGFloat) -> CGFloat {
+    (larghezzaContenuto + larghezzaNavigazioneLaterale) / 2
+}
+
+struct LineaPannelloDuo: View {
+    var body: some View {
+        Color(red: 0.8039, green: 0.7529, blue: 0.6863)
+            .frame(width: 1)
+            .padding(.vertical, 28)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct BordoPannelloDuo: ViewModifier {
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .trailing) { LineaPannelloDuo() }
+    }
+}
+
 let carta = Color(red: 0.965, green: 0.941, blue: 0.902)
 let inchiostro = Color(red: 0.19, green: 0.15, blue: 0.13)
 private let secondario = Color(red: 0.40, green: 0.35, blue: 0.31)
@@ -148,7 +171,34 @@ struct Collezione: View {
 
     var body: some View {
         Group {
-            if sizeClass == .regular && !dischi.isEmpty {
+            if sizeClass == .regular && navigazioneLaterale && !dischi.isEmpty {
+                GeometryReader { geometry in
+                    // The right navigation rail occupies part of the right physical half.
+                    let leftWidth = larghezzaMetaDuo(geometry.size.width)
+                    HStack(spacing: 0) {
+                        bancoContent
+                            .frame(width: leftWidth)
+                            .background(carta)
+                            .modifier(BordoPannelloDuo())
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("duo-banco-panel")
+                        Group {
+                            if showingNotes {
+                                NavigationStack {
+                                    NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session, mostraRitorno: false)
+                                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingNotes = false } } }
+                                }
+                                .accessibilityIdentifier("copy-notes-panel")
+                            } else {
+                                dettaglioSelezionato
+                            }
+                        }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .accessibilityElement(children: .contain)
+                            .accessibilityIdentifier("duo-detail-panel")
+                    }
+                }
+            } else if sizeClass == .regular && !dischi.isEmpty {
                 GeometryReader { geometry in
                     NavigationSplitView(columnVisibility: $columnVisibility) {
                         bancoContent
@@ -162,7 +212,7 @@ struct Collezione: View {
                             }
                             .navigationSplitViewColumnWidth(
                                 min: 280,
-                                ideal: navigazioneLaterale ? (geometry.size.width + 78) / 2 : 350,
+                                ideal: navigazioneLaterale ? larghezzaMetaDuo(geometry.size.width) : 350,
                                 max: navigazioneLaterale ? 600 : 440
                             )
                     } detail: {
@@ -188,12 +238,17 @@ struct Collezione: View {
         }
         .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
         .tint(ciliegia).preferredColorScheme(.light)
-        .sheet(isPresented: $showingNotes) {
+        .fullScreenCover(isPresented: Binding(
+            get: { showingNotes && !(sizeClass == .regular && navigazioneLaterale) },
+            set: { showingNotes = $0 }
+        )) {
             if !dischi.isEmpty {
                 NavigationStack {
-                    NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session)
+                    NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session, mostraRitorno: false)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingNotes = false } } }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("copy-notes-screen")
             }
         }
         .fullScreenCover(item: $pannello) { panel in
@@ -209,18 +264,17 @@ struct Collezione: View {
                         Button {
                             scegli(i); pannello = nil
                         } label: {
-                            VStack(alignment: .leading) {
-                                Text(dischi[i].title).font(.headline)
-                                Text(dischi[i].artist)
-                                Text(dischi[i].metadata).font(.caption)
-                            }
+                            RigaDiscoCollezione(disco: dischi[i])
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("collection-copy-\(dischi[i].instanceID ?? dischi[i].id)")
                         .listRowBackground(carta)
                     }.searchable(text: $query, prompt: "Artista, titolo o catalogo")
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .background(carta)
-                    .navigationTitle("Cerca nei dischi")
+                    .navigationTitle("Tutta la collezione")
+                    .modifier(BarraNavigazioneCarta())
                 } else if panel == .recenti {
                     let dates = Dictionary(session.copies.compactMap { copy in
                         copy.date_added.map { (copy.instance_id, $0) }
@@ -231,18 +285,17 @@ struct Collezione: View {
                         Button {
                             scegli(i); pannello = nil
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(dischi[i].title).font(.headline)
-                                Text(dischi[i].artist)
-                                Text(dischi[i].metadata).font(.caption).foregroundStyle(.secondary)
-                            }
+                            RigaDiscoCollezione(disco: dischi[i])
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("collection-copy-\(dischi[i].instanceID ?? dischi[i].id)")
                         .listRowBackground(carta)
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                     .background(carta)
                     .navigationTitle("Ultimi dischi aggiunti")
+                    .modifier(BarraNavigazioneCarta())
                 } else if !dischi.isEmpty {
                     let row = dischi[min(indice, dischi.count - 1)]
                     DettaglioView(disco: row, session: session)
@@ -262,6 +315,25 @@ struct Collezione: View {
         }
     }
 
+    @ViewBuilder private var azioniCollezione: some View {
+        Button { query = ""; pannello = .ricerca } label: {
+            Label("Tutti i dischi", systemImage: "list.bullet")
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: .infinity)
+        }
+        .accessibilityLabel(Text("Mostra tutti i dischi"))
+        .buttonStyle(ComandoCollezioneStyle())
+        if session.copies.contains(where: { $0.date_added != nil }) {
+            Button { pannello = .recenti } label: {
+                Label("Recenti", systemImage: "clock")
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityLabel(Text("Ultimi dischi aggiunti"))
+            .buttonStyle(ComandoCollezioneStyle())
+        }
+    }
+
     private var bancoContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -278,19 +350,15 @@ struct Collezione: View {
                         }
                     }
                     Divider()
-                    Text("Jukebox").font(.system(size: 42, weight: .medium, design: .serif))
+                    Text("Jukebox").font(.system(.largeTitle, design: .serif))
                         .padding(.top, 16)
                 }
                 HStack {
                     Text("Tutta la collezione")
                     Spacer()
-                    Text("\(dischi.count) copie").monospacedDigit()
+                    if dischi.count == 1 { Text("1 copia").monospacedDigit() }
+                    else { Text("\(dischi.count) copie").monospacedDigit() }
                 }.font(.subheadline).foregroundStyle(secondario)
-                if session.copies.contains(where: { $0.date_added != nil }) {
-                    Button("Ultimi dischi aggiunti") { pannello = .recenti }
-                        .font(.subheadline)
-                        .frame(minHeight: 44)
-                }
                 if !dischi.isEmpty {
                     let current = min(indice, dischi.count - 1)
                     let disco = dischi[current]
@@ -301,7 +369,7 @@ struct Collezione: View {
                                   let i = indice / 4 * 4 + slot
                                   if i < dischi.count { scegli(i) }
                               }, dettagli: { pannello = .dettaglio }, sulPiatto: {})
-                        .aspectRatio(sizeClass == .regular ? 1.30 : 1.19, contentMode: .fit)
+                        .aspectRatio(1.30, contentMode: .fit)
                         .padding(.vertical, 8)
                         .accessibilityHidden(true)
                     Divider()
@@ -337,6 +405,11 @@ struct Collezione: View {
                         Button { scegli(indice + 1) } label: { freccia("chevron.right") }
                             .accessibilityLabel("Copertina successiva")
                     }.padding(.top, 16)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { azioniCollezione }
+                        VStack(alignment: .leading, spacing: 8) { azioniCollezione }
+                    }
+                    .padding(.top, 16)
                     HStack {
                         Link("Data provided by Discogs.", destination: disco.url)
                             .underline().font(.footnote).foregroundStyle(secondario)
@@ -344,13 +417,14 @@ struct Collezione: View {
                         Button("Pesca un disco") {
                             if dischi.count > 1 { scegli(indice + Int.random(in: 1..<dischi.count)) }
                         }.foregroundStyle(ciliegia).font(.subheadline).frame(minHeight: 44)
-                    }
+                    }.padding(.top, 8)
 
                 } else {
                     ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
                 }
             }.padding(.horizontal, min(margine, 28))
-                .padding(.bottom)
+                .padding(.top, navigazioneLaterale && sizeClass == .regular ? 24 : 0)
+                .padding(.bottom, 24)
         }
     }
 
@@ -358,4 +432,94 @@ struct Collezione: View {
         Image(systemName: nome).frame(width: 44, height: 44)
     }
 
+}
+
+
+struct BarraNavigazioneCarta: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .toolbarBackground(carta, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+}
+
+private struct ComandoCollezioneStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(inchiostro)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(configuration.isPressed ? inchiostro.opacity(0.06) : .clear,
+                        in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(red: 0.80, green: 0.75, blue: 0.69)))
+    }
+}
+
+private struct RigaDiscoCollezione: View {
+    let disco: Disco
+    var body: some View {
+        HStack(spacing: 12) {
+            MiniaturaCopertina(url: disco.cover)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(disco.title).font(.body)
+                Text(disco.artist).font(.caption).foregroundStyle(.secondary)
+                if !disco.metadata.isEmpty {
+                    Text(disco.metadata).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary).accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+}
+
+struct MiniaturaCopertina: View {
+    let url: String
+    var body: some View {
+        AsyncImage(url: URL(string: url)) { phase in
+            if let image = phase.image { image.resizable().scaledToFill() }
+            else { Rectangle().fill(Color.secondary.opacity(0.12)).overlay(Image(systemName: "opticaldisc").foregroundStyle(.secondary)) }
+        }
+        .frame(width: 56, height: 56).clipped().accessibilityHidden(true)
+    }
+}
+
+struct DiscoCaricamento: View {
+    let dimensione: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var riduci
+    @State private var rotating = false
+
+    var body: some View {
+        Image(systemName: "opticaldisc")
+            .font(.system(size: dimensione))
+            .foregroundStyle(ciliegia)
+            .rotationEffect(.degrees(rotating && !riduci ? 360 : 0))
+            .animation(riduci ? nil : .linear(duration: 2).repeatForever(autoreverses: false), value: rotating)
+            .accessibilityHidden(true)
+            .onAppear { rotating = true }
+    }
+}
+
+struct CaricamentoVinile: View {
+    let titolo: LocalizedStringKey
+    var body: some View {
+        HStack(spacing: 12) {
+            DiscoCaricamento(dimensione: 24)
+            Text(titolo).font(.subheadline)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct SplashVinile: View {
+    var body: some View {
+        DiscoCaricamento(dimensione: 72)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("Ripristino della sessione"))
+    }
 }
