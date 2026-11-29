@@ -1,6 +1,32 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testProfileCountsResumeAfterInterruptedSecondPage() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-profile-pages", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        let incompleteCount = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Collezione' AND label CONTAINS '—'" )).firstMatch
+        XCTAssertTrue(incompleteCount.waitForExistence(timeout: 10))
+        let wishlistCount = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Wishlist' AND label CONTAINS '2 edizioni'" )).firstMatch
+        XCTAssertTrue(wishlistCount.waitForExistence(timeout: 10))
+        let resume = app.buttons["Riprendi sincronizzazione"]
+        for _ in 0..<4 where !resume.isHittable { app.swipeUp() }
+        XCTAssertTrue(resume.isHittable)
+        resume.tap()
+        let completedCount = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Collezione' AND label CONTAINS '3 copie'" )).firstMatch
+        XCTAssertTrue(completedCount.waitForExistence(timeout: 10))
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        app.buttons["Mostra tutti i dischi"].tap()
+        let lastCopy = app.buttons["collection-copy-103"]
+        XCTAssertTrue(lastCopy.waitForExistence(timeout: 10))
+        lastCopy.tap()
+        app.buttons["Apri edizione"].tap()
+        XCTAssertTrue(app.buttons["Note della copia"].waitForExistence(timeout: 8))
+    }
+
     func testCorruptKeychainCredentialsOfferNewLogin() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-keychain-corrupt", "--reset-language", "-AppleLanguages", "(it)"]

@@ -1662,6 +1662,7 @@ private final class DiscogsRemovalFixture: URLProtocol {
     private static var wanted = true
     private static var failedWantRemoval = false
     private static var failedIdentityOnce = false
+    private static var failedSecondCollectionPage = false
     private static var pendingWants: [String: DiscogsRemovalFixture] = [:]
 
     private static func hasPendingWant(username: String) -> Bool {
@@ -1696,6 +1697,9 @@ private final class DiscogsRemovalFixture: URLProtocol {
         Self.lock.lock()
         let path = request.url!.path
         let method = request.httpMethod ?? "GET"
+        let page = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?
+            .first(where: { $0.name == "page" }).flatMap { Int($0.value ?? "") } ?? 1
+        let paginated = ProcessInfo.processInfo.arguments.contains("--ui-test-profile-pages")
         let secondAccount = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") &&
             (request.value(forHTTPHeaderField: "Authorization") ?? "").contains("oauth_token=\"fixture-b\"")
         if ProcessInfo.processInfo.arguments.contains("--ui-test-account-write-race"), method == "PUT",
@@ -1744,7 +1748,12 @@ private final class DiscogsRemovalFixture: URLProtocol {
         case ("POST", "/users/fixture/collection/folders/1/releases/42"):
             Self.instances.append(101); status = 201; body = ["instance_id": 101]
         case ("GET", "/users/fixture/collection/folders/0/releases"):
-            body = ["pagination": pagination, "releases": Self.instances.map { instance in
+            let pageInstances = paginated && page == 2 ? [103] : Self.instances
+            if paginated && page == 2 && !Self.failedSecondCollectionPage {
+                Self.failedSecondCollectionPage = true
+                status = 503
+            }
+            body = ["pagination": paginated ? ["page": page, "pages": 2, "items": 3] : pagination, "releases": pageInstances.map { instance in
                 ["id": 42, "instance_id": instance, "folder_id": instance == 101 ? 1 : 2,
                  "date_added": "2026-11-28T12:00:00Z", "notes": [["field_id": 1, "value": instance == 101 ? "Prima copia" : "Seconda copia"]],
                  "basic_information": info] as [String: Any]
@@ -1758,6 +1767,10 @@ private final class DiscogsRemovalFixture: URLProtocol {
                     "tracklist": [["position": "A1", "title": "Chitlins Con Carne"]]]
         case ("GET", "/users/fixture/wants"):
             if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-wants") { status = 401 }
+            else if paginated {
+                body = ["pagination": ["page": page, "pages": 2, "items": 2],
+                        "wants": [["id": page == 1 ? 42 : 43, "basic_information": info]]]
+            }
             else {
                 body = ["pagination": ["page": 1, "pages": 1, "items": Self.wanted ? 1 : 0],
                         "wants": Self.wanted ? [["id": 42, "basic_information": info]] : []]
