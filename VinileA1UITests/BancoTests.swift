@@ -1,6 +1,53 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testRevokedWriteSignsOutDuringWishlistAddition() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-write", "--ui-test-revoked-add-want", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let searchTab = app.tabBars.buttons["Cerca"]
+        XCTAssertTrue(searchTab.waitForExistence(timeout: 15))
+        searchTab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        field.tap(); field.typeText("Midnight Blue\n")
+        let result = app.staticTexts["Kenny Burrell - Midnight Blue"].firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.tap()
+        let add = app.buttons["Aggiungi alla wishlist"]
+        for _ in 0..<4 where !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
+    func testRevokedWriteSignsOutDuringCopyRemoval() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-write", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Apri edizione"].waitForExistence(timeout: 15))
+        app.buttons["Apri edizione"].tap()
+        app.buttons["Rimuovi questa copia"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
+    func testRevokedWriteSignsOutDuringWishlistRemoval() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-write", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        navigationButton(app, section: "Wishlist", label: "Wishlist").tap()
+        let title = app.staticTexts["Midnight Blue"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 15))
+        title.tap()
+        app.buttons["Rimuovi dalla wishlist"].tap()
+        app.buttons["Rimuovi"].tap()
+        XCTAssertTrue(app.staticTexts["Autorizzazione Discogs revocata. Ricollega l’account."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Accedi con Discogs"].exists)
+    }
+
     func testProfileCountsResumeAfterInterruptedSecondPage() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-profile-pages", "--reset-language", "-AppleLanguages", "(it)"]

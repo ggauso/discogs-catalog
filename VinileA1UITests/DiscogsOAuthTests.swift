@@ -170,6 +170,32 @@ final class DiscogsSearchClientTests: XCTestCase {
 
 @MainActor
 final class DiscogsCopyRecoveryTests: XCTestCase {
+    func testRevocationPreservesAnUncertainWriteDuringReconciliation() async throws {
+        let suite = "it.vinilea1.copy-recovery.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DiscogsStubProtocol.self]
+        let client = DiscogsClient(authorization: "test", session: URLSession(configuration: configuration))
+        let recovery = DiscogsCopyRecovery(defaults: defaults)
+        DiscogsStubProtocol.handler = { _ in (401, Data("{}".utf8)) }
+        let initial = await recovery.add(client: client, username: "listener", account: 1, releaseID: 42, folderID: 1, maySubmit: { true })
+        guard case .revoked = initial else { return XCTFail("A revoked session must be reported") }
+        XCTAssertFalse(recovery.hasPending(account: 1, releaseID: 42))
+        DiscogsStubProtocol.handler = { request in
+            if request.httpMethod == "POST" { return (401, Data("{}".utf8)) }
+            return (200, Data(#"{"pagination":{"page":1,"pages":1,"items":0},"releases":[]}"#.utf8))
+        }
+        let rejected = await recovery.add(client: client, username: "listener", account: 1, releaseID: 42, folderID: 1, maySubmit: { true })
+        guard case .revoked = rejected else { return XCTFail("A rejected write must report revocation") }
+        XCTAssertFalse(recovery.hasPending(account: 1, releaseID: 42))
+        defaults.set([11], forKey: "collection.pending.1.42")
+        DiscogsStubProtocol.handler = { _ in (401, Data("{}".utf8)) }
+        let checked = await recovery.reconcile(client: client, username: "listener", account: 1, releaseID: 42)
+        guard case .revoked = checked else { return XCTFail("A revoked session must be reported") }
+        XCTAssertTrue(recovery.hasPending(account: 1, releaseID: 42))
+    }
+
     func testTimeoutRetainsSnapshotAcrossRestartAndNeverResendsAutomatically() async throws {
         let suite = "it.vinilea1.copy-recovery.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

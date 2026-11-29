@@ -310,8 +310,10 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             username: identity.username, account: identity.id, releaseID: releaseID, folderID: folderID,
             maySubmit: { self.generation == attempt })
         guard attempt == generation else { return .unavailable }
+        if case .revoked = result { _ = sessionWasRevoked(DiscogsClient.Failure.http(status: 401, message: nil)) }
         if case .added = result { await refreshAfterWrite(attempt: attempt) }
         guard attempt == generation else { return .unavailable }
+        if case .revoked = result { _ = sessionWasRevoked(DiscogsClient.Failure.http(status: 401, message: nil)) }
         return result
     }
 
@@ -378,6 +380,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return attempt == generation
         } catch {
             guard attempt == generation else { return false }
+            if sessionWasRevoked(error) { return false }
             wantsRevision += 1
             wantedIDs = nil
             wantedMasters = [:]
@@ -399,7 +402,11 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation, !Task.isCancelled else { return false }
             copies.removeAll { $0.instance_id == instanceID }
             return true
-        } catch { return false }
+        } catch {
+            guard attempt == generation else { return false }
+            _ = sessionWasRevoked(error)
+            return false
+        }
     }
 
     func removeWant(releaseID: Int) async -> Bool {
@@ -418,6 +425,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             return true
         } catch {
             guard attempt == generation else { return false }
+            if sessionWasRevoked(error) { return false }
             await refreshWants()
             return false
         }
@@ -1659,7 +1667,7 @@ struct AccountWriteRaceFixture: View {
 private final class DiscogsRemovalFixture: URLProtocol {
     private static let lock = NSLock()
     private static var instances = ProcessInfo.processInfo.arguments.contains("--ui-test-add-then-remove") ? [] : [101, 102]
-    private static var wanted = true
+    private static var wanted = !ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-add-want")
     private static var failedWantRemoval = false
     private static var failedIdentityOnce = false
     private static var failedSecondCollectionPage = false
@@ -1712,6 +1720,14 @@ private final class DiscogsRemovalFixture: URLProtocol {
             Self.failedIdentityOnce = true
             Self.lock.unlock()
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-write"), ["PUT", "POST", "DELETE"].contains(method) {
+            Self.lock.unlock()
+            let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
             return
         }
         var status = 200

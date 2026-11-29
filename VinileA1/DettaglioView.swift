@@ -552,6 +552,7 @@ struct AggiungiCopiaView: View {
             completed(title, message, folders[folderID]); dismiss()
         case .found, .uncertain: error = nil
         case .unavailable: error = "Impossibile verificare le copie. Riprova."
+        case .revoked: break
         }
     }
 
@@ -562,6 +563,7 @@ struct AggiungiCopiaView: View {
             completed("Copia aggiunta", disco.title, nil); dismiss()
         case .uncertain, .unavailable:
             error = "Non è possibile confermare l’aggiunta. Controlla le copie su Discogs."
+        case .revoked: break
         }
     }
 }

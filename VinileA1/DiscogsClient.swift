@@ -313,6 +313,7 @@ struct DiscogsCopyRecovery {
         case found(Int)
         case uncertain
         case unavailable
+        case revoked
     }
 
     let defaults: UserDefaults
@@ -343,7 +344,10 @@ struct DiscogsCopyRecovery {
         guard !hasPending(account: account, releaseID: releaseID) else { return .uncertain }
         let before: Set<Int>
         do { before = try await copyIDs(client: client, username: username, releaseID: releaseID) }
-        catch { return .unavailable }
+        catch let failure as DiscogsClient.Failure {
+            if case .http(status: 401, message: _) = failure { return .revoked }
+            return .unavailable
+        } catch { return .unavailable }
         guard maySubmit() else { return .unavailable }
         let pending = key(account: account, releaseID: releaseID)
         defaults.set(Array(before), forKey: pending)
@@ -355,6 +359,7 @@ struct DiscogsCopyRecovery {
         } catch let failure as DiscogsClient.Failure {
             if case .http(let status, _) = failure, (400..<500).contains(status), status != 408, status != 429 {
                 defaults.removeObject(forKey: pending)
+                if status == 401 { return .revoked }
                 return .unavailable
             }
             return .uncertain
@@ -370,6 +375,9 @@ struct DiscogsCopyRecovery {
             let added = after.subtracting(before)
             guard added.count == 1, let id = added.first else { return .uncertain }
             return .found(id)
+        } catch let failure as DiscogsClient.Failure {
+            if case .http(status: 401, message: _) = failure { return .revoked }
+            return .uncertain
         } catch { return .uncertain }
     }
 
