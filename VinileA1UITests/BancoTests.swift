@@ -1,6 +1,24 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testCancelledAuthorizationAfterAccountSwitchReturnsToSignIn() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-switch-cancel", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        let change = app.buttons["Cambia account"]
+        for _ in 0..<4 where !change.isHittable { app.swipeUp() }
+        XCTAssertTrue(change.isHittable)
+        change.tap()
+        app.alerts.buttons["Cambia account"].tap()
+        XCTAssertTrue(app.staticTexts["Accesso annullato. Riprova con Discogs."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Riprova con Discogs"].exists)
+        XCTAssertFalse(app.staticTexts["@fixture"].exists)
+    }
+
     func testSystemAppearanceFollowsDarkSystem() {
         assertSystemAppearance(expected: "1")
     }

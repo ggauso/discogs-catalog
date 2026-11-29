@@ -97,6 +97,13 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         var stage = "request_token"
         defer { if attempt == generation { loading = false } }
         do {
+            #if DEBUG
+            if switchingAccount && ProcessInfo.processInfo.arguments.contains("--ui-test-switch-cancel") {
+                stage = "authorization"
+                throw NSError(domain: ASWebAuthenticationSessionErrorDomain,
+                              code: ASWebAuthenticationSessionError.canceledLogin.rawValue)
+            }
+            #endif
             let requestToken = try await oauth.requestToken()
             guard attempt == generation else { return }
             stage = "authorization"
