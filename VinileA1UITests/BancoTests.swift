@@ -1,6 +1,24 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testSystemAppearanceFollowsDarkSystem() {
+        assertSystemAppearance(expected: "1")
+    }
+
+    func testSystemAppearanceFollowsLightSystem() {
+        assertSystemAppearance(expected: "0")
+    }
+
+    private func assertSystemAppearance(expected: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)", "-appAppearance", "system"]
+        app.launch()
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        let theme = app.switches["Tema scuro"]
+        XCTAssertTrue(theme.waitForExistence(timeout: 10))
+        XCTAssertEqual(theme.value as? String, expected)
+    }
+
     func testAppearanceChangeKeepsDiscogsSearch() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
