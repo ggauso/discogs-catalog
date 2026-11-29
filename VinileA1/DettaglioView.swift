@@ -746,7 +746,10 @@ struct CollegaAscoltoView: View {
         NavigationStack {
             Form {
                 Section("Collegamento") {
-                    TextField("Incolla il link condiviso", text: $input, axis: .vertical)
+                    TextField("", text: $input,
+                              prompt: Text("Incolla il link condiviso").foregroundColor(inchiostro.opacity(0.72)),
+                              axis: .vertical)
+                        .accessibilityLabel("Incolla il link condiviso")
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

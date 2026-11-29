@@ -1,6 +1,55 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testDarkAppearanceAcrossSearchWishlistAndListeningForm() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        let dark = app.switches["Tema scuro"]
+        XCTAssertTrue(dark.waitForExistence(timeout: 10))
+        let initiallyDark = dark.value as? String == "1"
+        if !initiallyDark { dark.tap() }
+
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap(); field.typeText("Midnight Blue\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Midnight Blue'")).firstMatch.waitForExistence(timeout: 10))
+        let search = XCTAttachment(screenshot: app.screenshot())
+        search.name = "Ricerca scura"; search.lifetime = .keepAlways; add(search)
+
+        navigationButton(app, section: "Wishlist", label: "Wishlist").tap()
+        XCTAssertTrue(app.staticTexts["Midnight Blue"].firstMatch.waitForExistence(timeout: 10))
+        let wishlist = XCTAttachment(screenshot: app.screenshot())
+        wishlist.name = "Wishlist scura"; wishlist.lifetime = .keepAlways; add(wishlist)
+
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        XCTAssertTrue(app.buttons["Apri edizione"].waitForExistence(timeout: 10))
+        app.buttons["Apri edizione"].tap()
+        let connect = app.buttons["Collega album o playlist"]
+        for _ in 0..<4 where !connect.isHittable { app.swipeUp() }
+        XCTAssertTrue(connect.isHittable)
+        connect.tap()
+        XCTAssertTrue(app.navigationBars["Collega ascolto"].waitForExistence(timeout: 10))
+        let form = XCTAttachment(screenshot: app.screenshot())
+        form.name = "Collega ascolto scuro"; form.lifetime = .keepAlways; add(form)
+        let linkField = app.textFields["Incolla il link condiviso"]
+        XCTAssertTrue(linkField.waitForExistence(timeout: 5))
+        linkField.tap(); linkField.typeText("https://open.spotify.com/album/example")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Spotify'")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Chiudi"].tap()
+        if app.buttons["side-nav-Profilo"].exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.29)).tap()
+        } else {
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        profile.tap()
+        if !initiallyDark { app.switches["Tema scuro"].tap() }
+    }
+
     func testLateProfileResponseCannotReplaceNewAccount() {
         assertLateProfileResponseIsIgnored(argument: "--ui-test-late-profile")
     }
