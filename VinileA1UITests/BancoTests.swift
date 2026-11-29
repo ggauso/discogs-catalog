@@ -145,6 +145,12 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(profile.waitForExistence(timeout: 15))
         profile.tap()
         XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        let theme = app.switches["Tema scuro"]
+        XCTAssertTrue(theme.waitForExistence(timeout: 10))
+        let originalTheme = theme.value as? String
+        theme.tap()
+        let switchedTheme = theme.value as? String
+        XCTAssertNotEqual(switchedTheme, originalTheme)
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
         app.buttons["Spotify"].tap()
 
@@ -164,6 +170,7 @@ final class BancoTests: XCTestCase {
         profile.tap()
         XCTAssertTrue(app.staticTexts["@fixture_b"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Chiedi ogni volta"].exists)
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, switchedTheme)
         navigationButton(app, section: "Cerca", label: "Cerca").tap()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Midnight Blue"].exists)
@@ -184,6 +191,9 @@ final class BancoTests: XCTestCase {
         profile.tap()
         XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Spotify"].exists)
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, switchedTheme)
+        app.switches["Tema scuro"].tap()
+        XCTAssertEqual(app.switches["Tema scuro"].value as? String, originalTheme)
         navigationButton(app, section: "Collezione", label: "Collezione").tap()
         app.buttons["Apri edizione"].tap()
         let spotify = app.links["Apri in Spotify"]
