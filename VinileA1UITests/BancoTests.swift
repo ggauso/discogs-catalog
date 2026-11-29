@@ -1,6 +1,27 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testPreferredServiceKeepsTheOtherListeningLink() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-listening-links", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
+        app.buttons["Spotify"].tap()
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        let open = app.buttons["Apri edizione"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.tap()
+        let spotify = app.links["Apri in Spotify"]
+        for _ in 0..<4 where !spotify.isHittable { app.swipeUp() }
+        XCTAssertTrue(spotify.isHittable)
+        XCTAssertFalse(app.links["Apri in Apple Music"].exists)
+        app.buttons["Altri servizi"].tap()
+        XCTAssertTrue(app.buttons["Apri in Apple Music"].waitForExistence(timeout: 5))
+    }
+
     func testRestorationDistinguishesOfflineFromRevoked() {
         let offline = XCUIApplication()
         offline.launchArguments = ["--ui-test-removals", "--ui-test-offline-restore", "--reset-language", "-AppleLanguages", "(it)"]

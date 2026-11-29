@@ -1576,7 +1576,7 @@ private final class DiscogsRemovalFixture: URLProtocol {
         switch (method, path) {
         case ("GET", "/oauth/identity"):
             if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked") { status = 401 }
-            else { body = ["id": 777, "username": "fixture"] }
+            else { body = ["id": ProcessInfo.processInfo.arguments.contains("--ui-test-listening-links") ? -777 : 777, "username": "fixture"] }
         case ("GET", "/database/search"):
             body = ["pagination": ["page": 1, "pages": 1, "items": 1], "results": [[
                 "id": 42, "title": "Kenny Burrell - Midnight Blue", "year": "1963",
