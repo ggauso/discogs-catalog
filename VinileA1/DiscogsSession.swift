@@ -160,6 +160,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         wantedMasters = [:]
         error = nil
         loading = false
+        savingRelease = false
         retryingRestoration = false
     }
 
@@ -272,11 +273,13 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         guard !savingRelease, let credentials, let identity, let oauth else { return .unavailable }
         savingRelease = true
         let attempt = generation
-        defer { savingRelease = false }
+        defer { if attempt == generation { savingRelease = false } }
         let result = await copyRecovery.add(client: client(oauth: oauth, credentials: credentials),
             username: identity.username, account: identity.id, releaseID: releaseID, folderID: folderID,
             maySubmit: { self.generation == attempt })
+        guard attempt == generation else { return .unavailable }
         if case .added = result { await refreshAfterWrite(attempt: attempt) }
+        guard attempt == generation else { return .unavailable }
         return result
     }
 
@@ -289,7 +292,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         guard !savingRelease, let credentials, let identity, let oauth else { return .unavailable }
         savingRelease = true
         let attempt = generation
-        defer { savingRelease = false }
+        defer { if attempt == generation { savingRelease = false } }
         let result = await copyRecovery.reconcile(client: client(oauth: oauth, credentials: credentials),
             username: identity.username, account: identity.id, releaseID: releaseID)
         guard attempt == generation else { return .unavailable }
@@ -335,7 +338,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         savingRelease = true
         let attempt = generation
         wantsRevision += 1
-        defer { savingRelease = false }
+        defer { if attempt == generation { savingRelease = false } }
         do {
             _ = try await client(oauth: oauth, credentials: credentials).addWant(username: identity.username, releaseID: releaseID)
             guard attempt == generation else { return false }
@@ -355,7 +358,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
               let folder = copy.folder_id, folder != 0, let credentials, let identity, let oauth else { return false }
         savingRelease = true
         let attempt = generation
-        defer { savingRelease = false }
+        defer { if attempt == generation { savingRelease = false } }
         do {
             try await client(oauth: oauth, credentials: credentials).removeCopy(username: identity.username, folderID: folder, releaseID: copy.id, instanceID: instanceID)
             while loading && attempt == generation && !Task.isCancelled {
@@ -372,7 +375,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         savingRelease = true
         let attempt = generation
         wantsRevision += 1
-        defer { savingRelease = false }
+        defer { if attempt == generation { savingRelease = false } }
         do {
             try await client(oauth: oauth, credentials: credentials).removeWant(username: identity.username, releaseID: releaseID)
             guard attempt == generation else { return false }
@@ -1581,6 +1584,34 @@ struct ProfileView: View {
 }
 
 #if DEBUG
+struct AccountWriteRaceFixture: View {
+    @StateObject private var session = DiscogsSession()
+    @State private var status = "Verifica in corso"
+
+    var body: some View {
+        Text(status).task {
+            await session.restore()
+            guard session.identity?.id == -777 else { status = "Primo account non caricato"; return }
+            let first = Task { await session.addWant(releaseID: 42) }
+            guard await DiscogsRemovalFixture.waitForWant(username: "fixture") else { status = "Prima richiesta non avviata"; return }
+            session.signOut()
+            await session.signIn(switchingAccount: true)
+            guard session.identity?.id == -778, !session.savingRelease else { status = "Secondo account bloccato"; return }
+            let second = Task { await session.addWant(releaseID: 42) }
+            guard await DiscogsRemovalFixture.waitForWant(username: "fixture_b") else { status = "Seconda richiesta non avviata"; return }
+            DiscogsRemovalFixture.finishWant(username: "fixture")
+            let firstResult = await first.value
+            guard !firstResult, session.savingRelease else { status = "La prima risposta ha sbloccato la seconda"; return }
+            let duplicate = await session.addWant(releaseID: 43)
+            guard !duplicate else { status = "Scrittura concorrente consentita"; return }
+            DiscogsRemovalFixture.finishWant(username: "fixture_b")
+            let secondResult = await second.value
+            status = secondResult && !session.savingRelease && session.identity?.id == -778
+                ? "Scritture isolate" : "Seconda scrittura non completata"
+        }
+    }
+}
+
 /// An isolated Discogs service for exercising the real session and UI write paths.
 private final class DiscogsRemovalFixture: URLProtocol {
     private static let lock = NSLock()
@@ -1588,6 +1619,32 @@ private final class DiscogsRemovalFixture: URLProtocol {
     private static var wanted = true
     private static var failedWantRemoval = false
     private static var failedIdentityOnce = false
+    private static var pendingWants: [String: DiscogsRemovalFixture] = [:]
+
+    private static func hasPendingWant(username: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return pendingWants[username] != nil
+    }
+
+    static func waitForWant(username: String) async -> Bool {
+        for _ in 0..<100 {
+            if hasPendingWant(username: username) { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return false
+    }
+
+    static func finishWant(username: String) {
+        lock.lock()
+        let pending = pendingWants.removeValue(forKey: username)
+        lock.unlock()
+        guard let pending, let url = pending.request.url else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil)!
+        pending.client?.urlProtocol(pending, didReceive: response, cacheStoragePolicy: .notAllowed)
+        pending.client?.urlProtocol(pending, didLoad: Data("{}".utf8))
+        pending.client?.urlProtocolDidFinishLoading(pending)
+    }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -1598,6 +1655,12 @@ private final class DiscogsRemovalFixture: URLProtocol {
         let method = request.httpMethod ?? "GET"
         let secondAccount = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") &&
             (request.value(forHTTPHeaderField: "Authorization") ?? "").contains("oauth_token=\"fixture-b\"")
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-account-write-race"), method == "PUT",
+           path == "/users/fixture/wants/42" || path == "/users/fixture_b/wants/42" {
+            Self.pendingWants[secondAccount ? "fixture_b" : "fixture"] = self
+            Self.lock.unlock()
+            return
+        }
         if path == "/oauth/identity", ProcessInfo.processInfo.arguments.contains("--ui-test-offline-restore"), !Self.failedIdentityOnce {
             Self.failedIdentityOnce = true
             Self.lock.unlock()

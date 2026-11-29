@@ -1,6 +1,13 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testAccountSwitchKeepsConcurrentWritesIsolated() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", "--ui-test-account-write-race"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Scritture isolate"].waitForExistence(timeout: 20))
+    }
+
     func testCancelledAuthorizationAfterAccountSwitchReturnsToSignIn() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-switch-cancel", "--reset-language", "-AppleLanguages", "(it)"]
