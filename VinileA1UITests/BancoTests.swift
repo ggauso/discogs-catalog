@@ -1,6 +1,34 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testLateProfileResponseCannotReplaceNewAccount() {
+        assertLateProfileResponseIsIgnored(argument: "--ui-test-late-profile")
+    }
+
+    func testLateRevocationCannotSignOutNewAccount() {
+        assertLateProfileResponseIsIgnored(argument: "--ui-test-late-revocation")
+    }
+
+    private func assertLateProfileResponseIsIgnored(argument: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", argument, "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        let change = app.buttons["Cambia account"]
+        for _ in 0..<4 where !change.isHittable { app.swipeUp() }
+        change.tap()
+        app.alerts.buttons["Cambia account"].tap()
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture_b"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["fixture-profile--778-late-false"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["fixture-profile--778-late-true"].waitForExistence(timeout: 40))
+        XCTAssertTrue(app.staticTexts["@fixture_b"].exists)
+        XCTAssertFalse(app.staticTexts["@fixture"].exists)
+    }
+
     func testAccountSwitchIsolatesCollectionRecentsPreferencesAndLinks() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", "--reset-language", "-AppleLanguages", "(it)"]

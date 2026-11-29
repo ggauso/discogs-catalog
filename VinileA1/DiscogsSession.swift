@@ -20,6 +20,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     #if DEBUG
     @Published private var testPendingRevision = 0
     private var testSecondAccount = false
+    @Published private(set) var testLateProfileArrived = false
     #endif
 
     private let keychain: DiscogsKeychain = {
@@ -219,9 +220,21 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         let attempt = generation
         do {
             let result = try await client(oauth: oauth, credentials: credentials).profile(username: identity.username)
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-late-profile"), identity.id == -777 {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                testLateProfileArrived = true
+            }
+            #endif
             guard attempt == generation, result.id == identity.id else { return }
             profile = result
         } catch {
+            #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-late-revocation"), identity.id == -777 {
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+                testLateProfileArrived = true
+            }
+            #endif
             guard attempt == generation else { return }
             if sessionWasRevoked(error) { return }
             // Identity remains usable if the optional profile image cannot be loaded.
@@ -611,6 +624,14 @@ struct DiscogsRoot: View {
         .tint(ciliegia)
         .background(carta.ignoresSafeArea())
         .foregroundStyle(inchiostro)
+        #if DEBUG
+        .overlay(alignment: .topLeading) {
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-late-profile") || ProcessInfo.processInfo.arguments.contains("--ui-test-late-revocation") {
+                Text(verbatim: "fixture-profile-\(session.profile?.id ?? 0)-late-\(session.testLateProfileArrived)")
+                    .font(.caption2).accessibilityIdentifier("fixture-profile-state")
+            }
+        }
+        #endif
         .task { await session.restore() }
         .alert("Vuoi uscire da questo iPhone?", isPresented: $confirmSignOut) {
             Button("Esci", role: .destructive) { session.signOut() }
@@ -1590,6 +1611,11 @@ private final class DiscogsRemovalFixture: URLProtocol {
             else if ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") {
                 body = ["id": secondAccount ? -778 : -777, "username": secondAccount ? "fixture_b" : "fixture"]
             } else { body = ["id": ProcessInfo.processInfo.arguments.contains("--ui-test-listening-links") ? -777 : 777, "username": "fixture"] }
+        case ("GET", "/users/fixture") where ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch"):
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-late-revocation") { status = 401 }
+            else { body = ["id": -777, "username": "fixture"] }
+        case ("GET", "/users/fixture_b"):
+            body = ["id": -778, "username": "fixture_b"]
         case ("GET", "/users/fixture_b/collection/folders/0/releases"):
             body = ["pagination": ["page": 1, "pages": 1, "items": 0], "releases": []]
         case ("GET", "/users/fixture_b/wants"):
