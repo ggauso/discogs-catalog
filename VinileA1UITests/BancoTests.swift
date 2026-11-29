@@ -1,6 +1,15 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testProfileAccessibilityLabels() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        XCTAssertTrue(app.switches["Tema scuro"].waitForExistence(timeout: 10))
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion])
+    }
+
     func testPreferredServiceKeepsTheOtherListeningLink() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-listening-links", "--reset-language", "-AppleLanguages", "(it)"]
