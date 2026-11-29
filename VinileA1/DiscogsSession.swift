@@ -1645,6 +1645,27 @@ struct ProfileView: View {
 }
 
 #if DEBUG
+struct AccountReadRaceFixture: View {
+    @StateObject private var session = DiscogsSession()
+    @State private var status = "Verifica in corso"
+
+    var body: some View {
+        Text(status).task {
+            await session.restore()
+            guard session.identity?.id == -777 else { status = "Primo account non caricato"; return }
+            let first = Task { try? await session.search("Midnight Blue") }
+            guard await DiscogsRemovalFixture.waitForSearch() else { status = "Ricerca non avviata"; return }
+            session.signOut()
+            await session.signIn(switchingAccount: true)
+            guard session.identity?.id == -778 else { status = "Secondo account non caricato"; return }
+            DiscogsRemovalFixture.finishSearchWithRevocation()
+            let oldResult = await first.value
+            status = oldResult == nil && session.identity?.id == -778 && session.error == nil
+                ? "Letture isolate" : "La vecchia risposta ha modificato la sessione"
+        }
+    }
+}
+
 struct AccountWriteRaceFixture: View {
     @StateObject private var session = DiscogsSession()
     @State private var status = "Verifica in corso"
@@ -1682,6 +1703,33 @@ private final class DiscogsRemovalFixture: URLProtocol {
     private static var failedIdentityOnce = false
     private static var failedSecondCollectionPage = false
     private static var pendingWants: [String: DiscogsRemovalFixture] = [:]
+    private static var pendingSearch: DiscogsRemovalFixture?
+
+    private static func searchIsPending() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return pendingSearch != nil
+    }
+
+    static func waitForSearch() async -> Bool {
+        for _ in 0..<100 {
+            if searchIsPending() { return true }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return false
+    }
+
+    static func finishSearchWithRevocation() {
+        lock.lock()
+        let pending = pendingSearch
+        pendingSearch = nil
+        lock.unlock()
+        guard let pending, let url = pending.request.url else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 401, httpVersion: nil, headerFields: nil)!
+        pending.client?.urlProtocol(pending, didReceive: response, cacheStoragePolicy: .notAllowed)
+        pending.client?.urlProtocol(pending, didLoad: Data("{}".utf8))
+        pending.client?.urlProtocolDidFinishLoading(pending)
+    }
 
     private static func hasPendingWant(username: String) -> Bool {
         lock.lock()
@@ -1720,6 +1768,11 @@ private final class DiscogsRemovalFixture: URLProtocol {
         let paginated = ProcessInfo.processInfo.arguments.contains("--ui-test-profile-pages")
         let secondAccount = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") &&
             (request.value(forHTTPHeaderField: "Authorization") ?? "").contains("oauth_token=\"fixture-b\"")
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-account-read-race"), method == "GET", path == "/database/search", !secondAccount {
+            Self.pendingSearch = self
+            Self.lock.unlock()
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--ui-test-account-write-race"), method == "PUT",
            path == "/users/fixture/wants/42" || path == "/users/fixture_b/wants/42" {
             Self.pendingWants[secondAccount ? "fixture_b" : "fixture"] = self

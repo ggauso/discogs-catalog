@@ -68,6 +68,8 @@ struct VinileA1App: App {
                 KeychainFixture()
             } else if ProcessInfo.processInfo.arguments.contains("--ui-test-account-write-race") {
                 AccountWriteRaceFixture()
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-account-read-race") {
+                AccountReadRaceFixture()
             } else if ProcessInfo.processInfo.arguments.contains("--ui-test-splash") {
                 SplashVinile().background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
             } else if ProcessInfo.processInfo.arguments.contains("--ui-test-login") {

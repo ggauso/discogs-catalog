@@ -1,6 +1,13 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testLateRevokedSearchCannotSignOutNewAccount() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", "--ui-test-account-read-race"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Letture isolate"].waitForExistence(timeout: 20))
+    }
+
     func testRevokedSessionDuringCopyFieldsReturnsToLogin() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--ui-test-revoked-fields", "--reset-language", "-AppleLanguages", "(it)"]
