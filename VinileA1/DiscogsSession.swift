@@ -19,6 +19,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
     @Published var error: String?
     #if DEBUG
     @Published private var testPendingRevision = 0
+    private var testSecondAccount = false
     #endif
 
     private let keychain: DiscogsKeychain = {
@@ -63,7 +64,8 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         defer { restoring = false }
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--ui-test-removals"), let oauth {
-            await connect(DiscogsCredentials(token: "fixture", secret: "fixture"), oauth: oauth)
+            let token = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") ? "fixture-a" : "fixture"
+            await connect(DiscogsCredentials(token: token, secret: "fixture"), oauth: oauth)
             return
         }
         #endif
@@ -80,6 +82,13 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             error = "Le credenziali dell’app Discogs non sono configurate."
             return
         }
+        #if DEBUG
+        if switchingAccount && ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") {
+            testSecondAccount.toggle()
+            await connect(DiscogsCredentials(token: testSecondAccount ? "fixture-b" : "fixture-a", secret: "fixture"), oauth: oauth)
+            return
+        }
+        #endif
         loading = true
         retryingRestoration = false
         error = nil
@@ -1559,6 +1568,8 @@ private final class DiscogsRemovalFixture: URLProtocol {
         Self.lock.lock()
         let path = request.url!.path
         let method = request.httpMethod ?? "GET"
+        let secondAccount = ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") &&
+            (request.value(forHTTPHeaderField: "Authorization") ?? "").contains("oauth_token=\"fixture-b\"")
         if path == "/oauth/identity", ProcessInfo.processInfo.arguments.contains("--ui-test-offline-restore"), !Self.failedIdentityOnce {
             Self.failedIdentityOnce = true
             Self.lock.unlock()
@@ -1576,7 +1587,13 @@ private final class DiscogsRemovalFixture: URLProtocol {
         switch (method, path) {
         case ("GET", "/oauth/identity"):
             if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked") { status = 401 }
-            else { body = ["id": ProcessInfo.processInfo.arguments.contains("--ui-test-listening-links") ? -777 : 777, "username": "fixture"] }
+            else if ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") {
+                body = ["id": secondAccount ? -778 : -777, "username": secondAccount ? "fixture_b" : "fixture"]
+            } else { body = ["id": ProcessInfo.processInfo.arguments.contains("--ui-test-listening-links") ? -777 : 777, "username": "fixture"] }
+        case ("GET", "/users/fixture_b/collection/folders/0/releases"):
+            body = ["pagination": ["page": 1, "pages": 1, "items": 0], "releases": []]
+        case ("GET", "/users/fixture_b/wants"):
+            body = ["pagination": ["page": 1, "pages": 1, "items": 0], "wants": []]
         case ("GET", "/database/search"):
             body = ["pagination": ["page": 1, "pages": 1, "items": 1], "results": [[
                 "id": 42, "title": "Kenny Burrell - Midnight Blue", "year": "1963",

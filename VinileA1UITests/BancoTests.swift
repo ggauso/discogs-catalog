@@ -1,6 +1,60 @@
 import XCTest
 
 final class BancoTests: XCTestCase {
+    func testAccountSwitchIsolatesCollectionRecentsPreferencesAndLinks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-account-switch", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Servizio musicale'")).firstMatch.tap()
+        app.buttons["Spotify"].tap()
+
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap(); search.typeText("Midnight Blue\n")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Midnight Blue'")).firstMatch.waitForExistence(timeout: 10))
+        profile.tap()
+        let change = app.buttons["Cambia account"]
+        for _ in 0..<4 where !change.isHittable { app.swipeUp() }
+        change.tap()
+        app.alerts.buttons["Cambia account"].tap()
+        XCTAssertTrue(app.staticTexts["Nessun disco in collezione"].waitForExistence(timeout: 15))
+        XCTAssertFalse(app.staticTexts["Midnight Blue"].exists)
+
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture_b"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Chiedi ogni volta"].exists)
+        navigationButton(app, section: "Cerca", label: "Cerca").tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Midnight Blue"].exists)
+        search.tap(); search.typeText("Midnight Blue\n")
+        let result = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Midnight Blue'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.tap()
+        let connect = app.buttons["Collega album o playlist"]
+        for _ in 0..<4 where !connect.isHittable { app.swipeUp() }
+        XCTAssertTrue(connect.isHittable)
+        XCTAssertFalse(app.links["Apri in Spotify"].exists)
+        app.buttons["BackButton"].tap()
+        profile.tap()
+        for _ in 0..<4 where !change.isHittable { app.swipeUp() }
+        change.tap()
+        app.alerts.buttons["Cambia account"].tap()
+        XCTAssertTrue(app.buttons["Apri edizione"].waitForExistence(timeout: 15))
+        profile.tap()
+        XCTAssertTrue(app.staticTexts["@fixture"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Spotify"].exists)
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        app.buttons["Apri edizione"].tap()
+        let spotify = app.links["Apri in Spotify"]
+        for _ in 0..<4 where !spotify.isHittable { app.swipeUp() }
+        XCTAssertTrue(spotify.isHittable)
+    }
+
     func testProfileAccessibilityLabels() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]

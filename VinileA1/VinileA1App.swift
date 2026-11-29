@@ -37,6 +37,14 @@ struct VinileA1App: App {
             UserDefaults.standard.set("https://open.spotify.com/album/example", forKey: "listening.-777.42.Spotify")
             UserDefaults.standard.removeObject(forKey: "musicService.-777")
         }
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-account-switch") {
+            UserDefaults.standard.set("https://open.spotify.com/playlist/fixture-a", forKey: "listening.-777.42.Spotify")
+            UserDefaults.standard.removeObject(forKey: "listening.-778.42.Spotify")
+            UserDefaults.standard.removeObject(forKey: "musicService.-777")
+            UserDefaults.standard.removeObject(forKey: "musicService.-778")
+            UserDefaults.standard.removeObject(forKey: "search.recent.-777")
+            UserDefaults.standard.removeObject(forKey: "search.recent.-778")
+        }
         if ProcessInfo.processInfo.arguments.contains("--ui-test-reset-copy-timeout") {
             UserDefaults.standard.removeObject(forKey: "collection.pending.-1.102")
             UserDefaults.standard.removeObject(forKey: "collection.added.-1.102")
