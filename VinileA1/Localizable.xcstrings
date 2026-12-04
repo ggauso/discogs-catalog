@@ -2733,6 +2733,16 @@
         }
       }
     },
+    "Annulla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
     "Rimuovi": {
       "localizations": {
         "en": {

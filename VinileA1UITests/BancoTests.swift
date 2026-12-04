@@ -668,7 +668,10 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Studio"].exists)
         app.buttons["Torna all’edizione"].tap()
         app.buttons["Rimuovi questa copia"].tap()
-        app.buttons["Rimuovi"].tap()
+        let confirm = app.alerts["Rimuovere questa copia dalla collezione?"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue(confirm.buttons["Annulla"].isHittable)
+        confirm.buttons["Rimuovi"].tap()
         XCTAssertTrue(app.staticTexts["1 copia"].waitForExistence(timeout: 10))
         app.buttons["Apri edizione"].tap()
         app.buttons["Note della copia"].tap()
@@ -678,6 +681,44 @@ final class BancoTests: XCTestCase {
         app.buttons["Rimuovi questa copia"].tap()
         app.buttons["Rimuovi"].tap()
         XCTAssertTrue(app.staticTexts["Nessun disco in collezione"].waitForExistence(timeout: 10))
+    }
+
+    func testWishlistRemovalUsesCenteredAlertAndCanBeCancelled() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(en)"]
+        app.launch()
+        let wishlist = navigationButton(app, section: "Wishlist", label: "Wishlist")
+        XCTAssertTrue(wishlist.waitForExistence(timeout: 15))
+        wishlist.tap()
+        let edition = app.staticTexts["Midnight Blue"].firstMatch
+        XCTAssertTrue(edition.waitForExistence(timeout: 10))
+        edition.tap()
+        let remove = app.buttons["Remove from wishlist"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 8))
+        let detail = app.scrollViews.containing(.button, identifier: "Remove from wishlist").firstMatch
+        for _ in 0..<4 where !remove.isHittable { detail.swipeUp() }
+        XCTAssertTrue(remove.isHittable)
+        remove.tap()
+        let alert = app.alerts["Remove this edition from the wishlist?"]
+        let presented = alert.waitForExistence(timeout: 5)
+        capture(app, name: "Conferma rimozione wishlist")
+        guard presented else {
+            XCTFail("The removal confirmation must use a system alert")
+            return
+        }
+        XCTAssertEqual(alert.frame.midY, app.windows.firstMatch.frame.midY, accuracy: 32)
+        XCTAssertTrue(alert.buttons["Remove"].isHittable)
+        XCTAssertTrue(alert.buttons["Cancel"].isHittable)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(remove.isHittable)
+        XCTAssertFalse(alert.exists)
+        XCTAssertTrue(edition.exists)
+
+        // The fixture rejects the first DELETE. Seeing that error proves Cancel
+        // did not send a request.
+        remove.tap()
+        alert.buttons["Remove"].tap()
+        XCTAssertTrue(app.alerts["Removal not confirmed"].waitForExistence(timeout: 8))
     }
 
     func testFailedWishlistRemovalCanBeRetriedWithoutChangingCopies() {

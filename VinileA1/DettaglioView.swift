@@ -287,7 +287,11 @@ struct DettaglioView: View {
         .fullScreenCover(isPresented: $showingConfirmation, onDismiss: { addTitle = nil }) {
             ConfermaAggiuntaView(title: addTitle ?? "", disco: displayedDisco, edition: edition, catalog: catalog, folder: addedFolder, onSearchAgain: onSearchAgain)
         }
-        .confirmationDialog(disco.instanceID != nil ? "Rimuovere questa copia dalla collezione?" : "Rimuovere questa edizione dalla wishlist?", isPresented: $confirmRemoval, titleVisibility: .visible) {
+        .alert(disco.instanceID != nil
+               ? LocalizedStringKey("Rimuovere questa copia dalla collezione?")
+               : LocalizedStringKey("Rimuovere questa edizione dalla wishlist?"),
+               isPresented: $confirmRemoval) {
+            Button("Annulla", role: .cancel) {}
             Button("Rimuovi", role: .destructive) {
                 Task {
                     let success: Bool
