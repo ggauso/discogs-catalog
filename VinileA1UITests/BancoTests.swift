@@ -1286,7 +1286,7 @@ final class BancoTests: XCTestCase {
         app.buttons["collection-view-banco"].tap()
     }
 
-    func testShelfSwipeAndTurntableReturnToTheSameCover() {
+    func testShelfSwipeAndEditionReturnToTheSameCover() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
                                "--reset-language", "-AppleLanguages", "(it)", "-appAppearance", "light"]
@@ -1301,9 +1301,9 @@ final class BancoTests: XCTestCase {
         XCTAssertNotEqual(cover.label, "Blue Lights (Volume 1)")
         let selection = cover.label
         cover.tap()
-        let back = app.buttons["Torna allo scaffale"]
+        let back = app.buttons["Alla collezione"]
         XCTAssertTrue(back.waitForExistence(timeout: 8))
-        capture(app, name: "Giradischi chiaro")
+        XCTAssertTrue(app.staticTexts[selection].waitForExistence(timeout: 8))
         back.tap()
         XCTAssertTrue(cover.waitForExistence(timeout: 8))
         XCTAssertEqual(cover.label, selection)
@@ -1323,13 +1323,7 @@ final class BancoTests: XCTestCase {
         let second = app.buttons["collection-copy-102"]
         XCTAssertTrue(second.waitForExistence(timeout: 8))
         second.tap()
-        let place = app.buttons["Metti sul piatto"]
-        XCTAssertTrue(place.waitForExistence(timeout: 8))
         capture(app, name: "Scaffale scuro con copertina mancante")
-        place.tap()
-        let back = app.buttons["Torna allo scaffale"]
-        XCTAssertTrue(back.waitForExistence(timeout: 8))
-        capture(app, name: "Giradischi scuro")
         let left = app.descendants(matching: .any)["duo-banco-panel"]
         let duoOpen = app.descendants(matching: .any)["duo-detail-panel"].exists
         if duoOpen {
@@ -1347,8 +1341,6 @@ final class BancoTests: XCTestCase {
         let spotify = app.links["Apri in Spotify"]
         XCTAssertTrue(spotify.waitForExistence(timeout: 8))
         if !duoOpen { app.buttons["Alla collezione"].tap() }
-        XCTAssertTrue(back.waitForExistence(timeout: 8))
-        back.tap()
         let position = app.staticTexts["shelf-position"]
         XCTAssertTrue(position.waitForExistence(timeout: 8))
         XCTAssertEqual(position.label, "Copia 2 di 2")

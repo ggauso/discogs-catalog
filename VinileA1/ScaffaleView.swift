@@ -34,7 +34,7 @@ struct ScaffaleView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(dischi[i].title))
                     .accessibilityAddTraits(selezionata ? .isSelected : [])
-                    .accessibilityHint(selezionata ? "Mette il disco sul piatto" : "Centra la copertina")
+                    .accessibilityHint(selezionata ? "Apre i dettagli dell’edizione" : "Centra la copertina")
                     .accessibilityIdentifier(selezionata ? "shelf-current-cover" : "shelf-cover-\(i)")
                     .scaleEffect(selezionata ? 1 : abs(delta) == 1 ? 0.84 : 0.72)
                     .rotation3DEffect(
