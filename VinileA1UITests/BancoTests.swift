@@ -1286,6 +1286,89 @@ final class BancoTests: XCTestCase {
         app.buttons["collection-view-banco"].tap()
     }
 
+    func testShelfSwipeAndTurntableReturnToTheSameCover() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
+                               "--reset-language", "-AppleLanguages", "(it)", "-appAppearance", "light"]
+        app.launch()
+        chooseShelf(app)
+        let cover = app.buttons["shelf-current-cover"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 12))
+        XCTAssertEqual(cover.label, "Blue Lights (Volume 1)")
+        capture(app, name: "Scaffale chiaro")
+        cover.swipeLeft()
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        XCTAssertNotEqual(cover.label, "Blue Lights (Volume 1)")
+        let selection = cover.label
+        cover.tap()
+        let back = app.buttons["Torna allo scaffale"]
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        capture(app, name: "Giradischi chiaro")
+        back.tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        XCTAssertEqual(cover.label, selection)
+    }
+
+    func testShelfKeepsTheSecondCopyAndItsListeningLink() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-listening-links", "--ui-test-collection-view",
+                               "--reset-collection-view", "--reset-language", "-AppleLanguages", "(it)",
+                               "-appAppearance", "dark"]
+        app.launch()
+        chooseShelf(app)
+        let all = app.buttons["Mostra tutti i dischi"]
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        if !all.isHittable { app.swipeUp() }
+        all.tap()
+        let second = app.buttons["collection-copy-102"]
+        XCTAssertTrue(second.waitForExistence(timeout: 8))
+        second.tap()
+        let place = app.buttons["Metti sul piatto"]
+        XCTAssertTrue(place.waitForExistence(timeout: 8))
+        capture(app, name: "Scaffale scuro con copertina mancante")
+        place.tap()
+        let back = app.buttons["Torna allo scaffale"]
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        capture(app, name: "Giradischi scuro")
+        let left = app.descendants(matching: .any)["duo-banco-panel"]
+        let duoOpen = app.descendants(matching: .any)["duo-detail-panel"].exists
+        if duoOpen {
+            XCTAssertEqual(left.frame.maxX, app.windows.firstMatch.frame.midX, accuracy: 2)
+        } else {
+            app.buttons["Apri edizione"].tap()
+        }
+        let notes = app.buttons["Note della copia"].firstMatch
+        XCTAssertTrue(notes.waitForExistence(timeout: 8))
+        notes.tap()
+        XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Studio"].exists)
+        if duoOpen { app.buttons["Chiudi"].tap() }
+        else { app.buttons["Torna all’edizione"].tap() }
+        let spotify = app.links["Apri in Spotify"]
+        XCTAssertTrue(spotify.waitForExistence(timeout: 8))
+        if !duoOpen { app.buttons["Alla collezione"].tap() }
+        XCTAssertTrue(back.waitForExistence(timeout: 8))
+        back.tap()
+        let position = app.staticTexts["shelf-position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 8))
+        XCTAssertEqual(position.label, "Copia 2 di 2")
+        app.buttons["shelf-current-cover"].swipeRight(velocity: .fast)
+        XCTAssertEqual(position.label, "Copia 1 di 2")
+    }
+
+    private func chooseShelf(_ app: XCUIApplication) {
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 15))
+        profile.tap()
+        let picker = app.buttons["collection-view-picker"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 8))
+        picker.tap()
+        let shelf = app.buttons["collection-view-scaffale"]
+        XCTAssertTrue(shelf.waitForExistence(timeout: 8))
+        shelf.tap()
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+    }
+
     private func capture(_ app: XCUIApplication, name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name

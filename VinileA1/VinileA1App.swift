@@ -156,8 +156,9 @@ private struct BancoFixture: View {
 #endif
 
 let larghezzaNavigazioneLaterale: CGFloat = 78
-func larghezzaMetaDuo(_ larghezzaContenuto: CGFloat) -> CGFloat {
-    (larghezzaContenuto + larghezzaNavigazioneLaterale) / 2
+func larghezzaMetaDuo(_ geometry: GeometryProxy, centro: CGFloat?) -> CGFloat {
+    guard let centro else { return (geometry.size.width + larghezzaNavigazioneLaterale) / 2 }
+    return centro - geometry.frame(in: .global).minX
 }
 
 struct LineaPannelloDuo: View {
@@ -181,7 +182,7 @@ func coloreTema(chiaro: UIColor, scuro: UIColor) -> Color {
 }
 let carta = coloreTema(chiaro: UIColor(red: 0.965, green: 0.941, blue: 0.902, alpha: 1), scuro: UIColor(red: 0.14, green: 0.125, blue: 0.115, alpha: 1))
 let inchiostro = coloreTema(chiaro: UIColor(red: 0.19, green: 0.15, blue: 0.13, alpha: 1), scuro: UIColor(red: 0.96, green: 0.92, blue: 0.86, alpha: 1))
-private let secondario = coloreTema(chiaro: UIColor(red: 0.40, green: 0.35, blue: 0.31, alpha: 1), scuro: UIColor(red: 0.77, green: 0.71, blue: 0.65, alpha: 1))
+let secondario = coloreTema(chiaro: UIColor(red: 0.40, green: 0.35, blue: 0.31, alpha: 1), scuro: UIColor(red: 0.77, green: 0.71, blue: 0.65, alpha: 1))
 let ciliegia = coloreTema(chiaro: UIColor(red: 0.51, green: 0.20, blue: 0.17, alpha: 1), scuro: UIColor(red: 1, green: 0.62, blue: 0.56, alpha: 1))
 let smalto = Color(red: 0.51, green: 0.20, blue: 0.17)
 let selezioneTema = coloreTema(chiaro: UIColor(red: 0.9176, green: 0.8784, blue: 0.8196, alpha: 1), scuro: UIColor(red: 0.29, green: 0.25, blue: 0.23, alpha: 1))
@@ -195,6 +196,7 @@ struct Collezione: View {
     @EnvironmentObject private var session: DiscogsSession
     @Binding var indice: Int
     @AppStorage private var vista: VistaCollezione
+    @State private var discoSulPiatto: Int?
     @State private var pannello: Pannello?
     @State private var query = ""
     @State private var showingNotes = false
@@ -202,6 +204,7 @@ struct Collezione: View {
     @Environment(\.accessibilityReduceMotion) private var riduci
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
+    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
     @ScaledMetric private var margine: CGFloat = 20
 
     init(dischi: [Disco], indice: Binding<Int>, account: Int) {
@@ -223,6 +226,7 @@ struct Collezione: View {
     }
 
     private func scegli(_ posizione: Int) {
+        discoSulPiatto = nil
         indice = (posizione + dischi.count) % dischi.count
     }
 
@@ -231,7 +235,7 @@ struct Collezione: View {
             if sizeClass == .regular && navigazioneLaterale && !dischi.isEmpty {
                 GeometryReader { geometry in
                     // The right navigation rail occupies part of the right physical half.
-                    let leftWidth = larghezzaMetaDuo(geometry.size.width)
+                    let leftWidth = larghezzaMetaDuo(geometry, centro: centroDisplayDuo)
                     HStack(spacing: 0) {
                         bancoContent
                             .frame(width: leftWidth)
@@ -269,7 +273,7 @@ struct Collezione: View {
                             }
                             .navigationSplitViewColumnWidth(
                                 min: 280,
-                                ideal: navigazioneLaterale ? larghezzaMetaDuo(geometry.size.width) : 350,
+                                ideal: navigazioneLaterale ? larghezzaMetaDuo(geometry, centro: centroDisplayDuo) : 350,
                                 max: navigazioneLaterale ? 600 : 440
                             )
                     } detail: {
@@ -281,6 +285,7 @@ struct Collezione: View {
                 bancoContent
             }
         }
+        .onChange(of: vista) { _, _ in discoSulPiatto = nil }
         .onChange(of: dischi.map { $0.instanceID ?? $0.id }) { previous, current in
             guard !current.isEmpty else {
                 indice = 0
@@ -419,9 +424,16 @@ struct Collezione: View {
                 if !dischi.isEmpty {
                     let current = min(indice, dischi.count - 1)
                     let disco = dischi[current]
+                    let chiaveCopia = disco.instanceID ?? disco.id
+                    let sulPiatto = vista == .scaffale && discoSulPiatto == chiaveCopia
                     Group {
-                        if vista == .scaffale {
-                            ScaffaleView(dischi: dischi, indice: current, scegli: scegli) { pannello = .dettaglio }
+                        if sulPiatto {
+                            GiradischiView(disco: disco, riduci: riduci)
+                                .aspectRatio(1.48, contentMode: .fit)
+                                .accessibilityLabel("Giradischi")
+                                .accessibilityIdentifier("turntable")
+                        } else if vista == .scaffale {
+                            ScaffaleView(dischi: dischi, indice: current, scegli: scegli) { discoSulPiatto = chiaveCopia }
                         } else {
                             BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
                                       posizione: indice % 4, caricato: false, riduci: riduci,
@@ -441,9 +453,10 @@ struct Collezione: View {
                         if vista == .scaffale {
                             Text("\(current + 1) / \(dischi.count)")
                                 .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(secondario)
                                 .padding(.top, 8)
                                 .accessibilityLabel("Copia \(current + 1) di \(dischi.count)")
+                                .accessibilityIdentifier("shelf-position")
                         } else {
                             Text("A\(indice % 4 + 1)")
                                 .font(.system(.title3, design: .monospaced))
@@ -453,30 +466,33 @@ struct Collezione: View {
                         }
                         VStack(alignment: .leading, spacing: 3) {
                             Button { pannello = .dettaglio } label: {
-                                Text(disco.title).font(.system(size: 34, design: .serif))
+                                Text(disco.title).font(.system(.largeTitle, design: .serif))
                                     .multilineTextAlignment(.leading)
                             }.accessibilityHint("Apre i dettagli dell’edizione")
                             Text(disco.artist).font(.title3)
                             Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
                         }
                     }.padding(.top, 12)
-                    HStack(spacing: 8) {
-                        Button { scegli(indice - 1) } label: { freccia("chevron.left") }
-                            .accessibilityLabel("Copertina precedente")
-                        if sizeClass == .regular && disco.instanceID != nil {
-                            Button("Note della copia") { showingNotes = true }
-                                .font(.headline).foregroundStyle(ciliegia)
-                                .frame(maxWidth: .infinity, minHeight: 50)
-                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ciliegia.opacity(0.35)))
-                        } else {
-                            Button("Apri edizione") { pannello = .dettaglio }
-                                .font(.headline).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity, minHeight: 50)
-                                .background(smalto, in: RoundedRectangle(cornerRadius: 6))
+                    if sulPiatto {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { azioniGiradischi(disco) }
+                            VStack(spacing: 8) { azioniGiradischi(disco) }
                         }
-                        Button { scegli(indice + 1) } label: { freccia("chevron.right") }
-                            .accessibilityLabel("Copertina successiva")
-                    }.padding(.top, 16)
+                        .padding(.top, 16)
+                    } else {
+                        HStack(spacing: 8) {
+                            Button { scegli(indice - 1) } label: { freccia("chevron.left") }
+                                .accessibilityLabel("Copertina precedente")
+                            if vista == .scaffale {
+                                azionePrimaria("Metti sul piatto") { discoSulPiatto = chiaveCopia }
+                            } else {
+                                azioneEdizione(disco)
+                            }
+                            Button { scegli(indice + 1) } label: { freccia("chevron.right") }
+                                .accessibilityLabel("Copertina successiva")
+                        }
+                        .padding(.top, 16)
+                    }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { azioniCollezione }
                         VStack(alignment: .leading, spacing: 8) { azioniCollezione }
@@ -497,6 +513,38 @@ struct Collezione: View {
             }.padding(.horizontal, min(margine, 28))
                 .padding(.top, navigazioneLaterale && sizeClass == .regular ? 24 : 0)
                 .padding(.bottom, 24)
+        }
+    }
+
+    @ViewBuilder private func azioneEdizione(_ disco: Disco) -> some View {
+        if sizeClass == .regular && disco.instanceID != nil {
+            Button("Note della copia") { showingNotes = true }
+                .font(.headline).foregroundStyle(ciliegia)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ciliegia.opacity(0.35)))
+        } else {
+            azionePrimaria("Apri edizione") { pannello = .dettaglio }
+        }
+    }
+
+    private func azionePrimaria(_ titolo: LocalizedStringKey, azione: @escaping () -> Void) -> some View {
+        Button(action: azione) {
+            Text(titolo)
+                .font(.headline).foregroundStyle(.white)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 50)
+                .background(smalto, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+
+    @ViewBuilder private func azioniGiradischi(_ disco: Disco) -> some View {
+        Button { discoSulPiatto = nil } label: {
+            Label("Torna allo scaffale", systemImage: "chevron.left")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ComandoCollezioneStyle())
+        if !(sizeClass == .regular && navigazioneLaterale && disco.instanceID == nil) {
+            azioneEdizione(disco)
         }
     }
 

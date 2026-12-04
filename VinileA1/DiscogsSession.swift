@@ -914,7 +914,16 @@ private struct NavigazioneLateraleKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct CentroDisplayDuoKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
 extension EnvironmentValues {
+    var centroDisplayDuo: CGFloat? {
+        get { self[CentroDisplayDuoKey.self] }
+        set { self[CentroDisplayDuoKey.self] = newValue }
+    }
+
     var barraSulBordoDestro: Bool {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge == .trailing }
         return false
@@ -943,9 +952,12 @@ struct NavigazioneAdattiva: ViewModifier {
             let fullWidth = geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing
             let sideNavigation = fullWidth >= 430 && geometry.size.height < 750
             if sideNavigation {
+                let origin = geometry.frame(in: .global).minX - geometry.safeAreaInsets.leading
+                let center = origin + fullWidth / 2
                 HStack(spacing: 0) {
                     content
                         .environment(\.navigazioneLaterale, true)
+                        .environment(\.centroDisplayDuo, center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     BarraLaterale(selection: $selection)
                         .ignoresSafeArea(.container, edges: barraSulBordoDestro ? .bottom : [])
@@ -1007,6 +1019,7 @@ struct CercaDiscogs: View {
     @ObservedObject var session: DiscogsSession
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
+    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
     @State private var query = ""
     @State private var submitted = ""
     @State private var results: [DiscogsClient.SearchPage.Result] = []
@@ -1033,7 +1046,7 @@ struct CercaDiscogs: View {
                 if duoOpen {
                     HStack(spacing: 0) {
                         searchList
-                            .frame(width: larghezzaMetaDuo(geometry.size.width))
+                            .frame(width: larghezzaMetaDuo(geometry, centro: centroDisplayDuo))
                             .frame(maxHeight: .infinity)
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("search-list-panel")
@@ -1325,6 +1338,7 @@ struct WishlistDiscogs: View {
     @ObservedObject var session: DiscogsSession
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
+    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
     @State private var wants: [DiscogsClient.WantsPage.Want] = []
     @State private var selected: Int?
     @State private var loading = false
@@ -1344,7 +1358,7 @@ struct WishlistDiscogs: View {
                             Text("Wishlist").font(.system(.largeTitle, design: .serif)).padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
                             wishlistList
                         }
-                            .frame(width: larghezzaMetaDuo(geometry.size.width))
+                            .frame(width: larghezzaMetaDuo(geometry, centro: centroDisplayDuo))
                             .frame(maxHeight: .infinity, alignment: .topLeading)
                             .background(carta)
                             .modifier(BordoPannelloDuo())
@@ -1620,7 +1634,7 @@ struct ProfileView: View {
                                 HStack(spacing: 16) {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(option.name).font(.headline)
-                                        Text(option.description).font(.subheadline).foregroundStyle(.secondary)
+                                        Text(option.description).font(.subheadline).foregroundStyle(secondario)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     if collectionView == option {

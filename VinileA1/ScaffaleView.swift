@@ -9,10 +9,10 @@ struct ScaffaleView: View {
     @Environment(\.accessibilityReduceMotion) private var riduci
     @GestureState private var trascinamento: CGFloat = 0
 
-    private var vicini: [Int] {
+    private var indiciVisibili: [Int] {
         let prima = min(2, (dischi.count - 1) / 2)
         let dopo = min(2, dischi.count / 2)
-        return Array(-prima...dopo)
+        return (-prima...dopo).map { (indice + $0 + dischi.count) % dischi.count }
     }
 
     var body: some View {
@@ -20,8 +20,9 @@ struct ScaffaleView: View {
             let larghezza = geometry.size.width
             let lato = min(larghezza * 0.53, 200)
             ZStack {
-                ForEach(vicini, id: \.self) { delta in
-                    let i = (indice + delta + dischi.count) % dischi.count
+                ForEach(indiciVisibili, id: \.self) { i in
+                    let avanti = (i - indice + dischi.count) % dischi.count
+                    let delta = avanti <= dischi.count / 2 ? avanti : avanti - dischi.count
                     let selezionata = delta == 0
                     Button {
                         if selezionata { apri() } else { scegli(i) }
@@ -33,7 +34,7 @@ struct ScaffaleView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(dischi[i].title))
                     .accessibilityAddTraits(selezionata ? .isSelected : [])
-                    .accessibilityHint(selezionata ? "Apre i dettagli dell’edizione" : "Centra la copertina")
+                    .accessibilityHint(selezionata ? "Mette il disco sul piatto" : "Centra la copertina")
                     .accessibilityIdentifier(selezionata ? "shelf-current-cover" : "shelf-cover-\(i)")
                     .scaleEffect(selezionata ? 1 : abs(delta) == 1 ? 0.84 : 0.72)
                     .rotation3DEffect(
@@ -77,7 +78,7 @@ struct ScaffaleView: View {
                 let movimento = value.translation
                 guard dischi.count > 1, abs(movimento.width) > max(28, abs(movimento.height)) else { return }
                 let accelerazione = abs(value.predictedEndTranslation.width) / lato
-                let passi = accelerazione > 1.6 ? 2 : 1
+                let passi = accelerazione > 1.6 ? min(2, dischi.count - 1) : 1
                 scegli(indice + (movimento.width < 0 ? passi : -passi))
             }
     }
@@ -103,16 +104,16 @@ struct CopertinaScaffale: View {
         AsyncImage(url: URL(string: disco.cover).flatMap { $0.scheme == "https" ? $0 : nil }) { phase in
             if let image = phase.image { copertina(image) }
             else {
-                Rectangle().fill(carta)
+                Rectangle().fill(inchiostro.opacity(0.06))
                     .overlay(alignment: .bottomLeading) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(disco.title).font(.system(.headline, design: .serif))
-                            Text(disco.artist).font(.caption).foregroundStyle(.secondary)
+                            Text(disco.artist).font(.caption).foregroundStyle(secondario)
                         }
                         .lineLimit(3)
                         .padding(12)
                     }
-                    .background(inchiostro.opacity(0.10))
+                    .background(carta)
             }
         }
         .clipped()
