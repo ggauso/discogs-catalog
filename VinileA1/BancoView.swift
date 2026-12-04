@@ -1,6 +1,43 @@
 import SceneKit
 import SwiftUI
 
+enum VistaCollezione: String, CaseIterable {
+    case banco, console, sintonico
+
+    static func preferenceKey(account: Int) -> String {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--ui-test-collection-view") {
+            return "test.collectionView.\(account)"
+        }
+        #endif
+        return "collectionView.\(account)"
+    }
+
+    var name: LocalizedStringKey {
+        switch self {
+        case .banco: "Banco A1"
+        case .console: "Console"
+        case .sintonico: "Sintonico"
+        }
+    }
+
+    var description: LocalizedStringKey {
+        switch self {
+        case .banco: "Jukebox in ciliegia e cromo"
+        case .console: "Mobile in noce e tela"
+        case .sintonico: "Jukebox da tavolo in smalto"
+        }
+    }
+
+    var asset: String {
+        switch self {
+        case .banco: "Banco"
+        case .console: "Console"
+        case .sintonico: "Sintonico"
+        }
+    }
+}
+
 struct BancoView: UIViewRepresentable {
     let disco, seguente: Disco
     let posizione: Int
@@ -12,7 +49,9 @@ struct BancoView: UIViewRepresentable {
     var rotazioneLibera = false
     var dettagliSeguente: (() -> Void)? = nil
 
-    func makeCoordinator() -> Banco { Banco() }
+    var modello: VistaCollezione = .banco
+
+    func makeCoordinator() -> Banco { Banco(modello: modello) }
 
     func makeUIView(context: Context) -> SCNView {
         context.coordinator.view
@@ -49,7 +88,7 @@ final class Banco: NSObject {
     private let red = UIColor(red: 0.57, green: 0.12, blue: 0.07, alpha: 1)
     private let ivory = UIColor(red: 0.89, green: 0.79, blue: 0.62, alpha: 1)
 
-    override init() {
+    init(modello: VistaCollezione) {
         super.init()
         let scene = SCNScene()
         view.scene = scene
@@ -57,7 +96,10 @@ final class Banco: NSObject {
         view.isOpaque = false
         view.antialiasingMode = .multisampling4X
         scene.rootNode.addChildNode(mobile)
-        if let url = Bundle.main.url(forResource: "Banco", withExtension: "usdz"),
+        let asset = Bundle.main.url(forResource: modello.asset, withExtension: "usdz")
+        let fallback = Bundle.main.url(forResource: VistaCollezione.banco.asset, withExtension: "usdz")
+        let modello = asset == nil ? .banco : modello
+        if let url = asset ?? fallback,
            let model = try? SCNScene(url: url, options: [
                 .animationImportPolicy: SCNSceneSource.AnimationImportPolicy.playUsingSceneTimeBase
            ]) {
@@ -88,7 +130,7 @@ final class Banco: NSObject {
         for side in 0...1 {
             let holder = SCNNode()
             holder.name = "busta\(side)"
-            holder.position = SCNVector3(side == 0 ? -0.99 : 1.0, 2.40, 0.92)
+            holder.position = SCNVector3(side == 0 ? -0.99 : 1.0, modello == .sintonico ? 1.94 : 2.40, 0.92)
             let backing = SCNBox(width: 1.87, height: 1.87, length: 0.052, chamferRadius: 0.024)
             backing.firstMaterial?.diffuse.contents = ivory
             holder.geometry = backing
@@ -108,8 +150,9 @@ final class Banco: NSObject {
         camera.camera = SCNCamera()
         camera.camera?.usesOrthographicProjection = true
         camera.camera?.orthographicScale = 2.23
-        camera.position = SCNVector3(4.8, 4.5, 14)
-        camera.look(at: SCNVector3(0, 1.94, 0.26))
+        let cameraHeight: Float = modello == .sintonico ? 1.70 : 1.94
+        camera.position = SCNVector3(4.8, cameraHeight + 2.56, 14)
+        camera.look(at: SCNVector3(0, cameraHeight, 0.26))
         scene.rootNode.addChildNode(camera)
         view.pointOfView = camera
         if let studio = Bundle.main.url(forResource: "Studio", withExtension: "exr") {
@@ -153,13 +196,17 @@ final class Banco: NSObject {
     }
 
     private func tint(_ part: SCNNode?, color: UIColor) {
-        part?.enumerateChildNodes { node, _ in
-            guard let geom = node.geometry?.copy() as? SCNGeometry,
-                  let mat = geom.firstMaterial?.copy() as? SCNMaterial else { return }
-            mat.diffuse.contents = color
-            geom.materials = [mat]
-            node.geometry = geom
-        }
+        guard let part else { return }
+        tintGeometry(part, color: color)
+        part.enumerateChildNodes { node, _ in tintGeometry(node, color: color) }
+    }
+
+    private func tintGeometry(_ node: SCNNode, color: UIColor) {
+        guard let geom = node.geometry?.copy() as? SCNGeometry,
+              let mat = geom.firstMaterial?.copy() as? SCNMaterial else { return }
+        mat.diffuse.contents = color
+        geom.materials = [mat]
+        node.geometry = geom
     }
 
     private func cover(_ item: Disco, slot: Int) {

@@ -654,7 +654,7 @@ struct DiscogsRoot: View {
                             ContentUnavailableView("Nessun disco in collezione", systemImage: "opticaldisc",
                                 description: Text("I dischi aggiunti su Discogs compariranno qui."))
                         } else {
-                            Collezione(dischi: discs, indice: $indice).environmentObject(session)
+                            Collezione(dischi: discs, indice: $indice, account: identity.id).environmentObject(session)
                         }
                     }
                     .modifier(VisibilitaBarraSistema())
@@ -1530,9 +1530,11 @@ struct ProfileView: View {
     let switchAccount: () -> Void
     let signOut: () -> Void
     @AppStorage private var musicService: String
+    @AppStorage private var collectionView: VistaCollezione
     @AppStorage("appAppearance") private var appearance = "system"
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingServices = false
+    @State private var showingCollectionViews = false
 
     init(account: Int, username: String, avatar: String?, count: Int, wants: Int?, incomplete: Bool, loading: Bool,
          refresh: @escaping () -> Void, openCollection: @escaping () -> Void, openWishlist: @escaping () -> Void,
@@ -1542,6 +1544,7 @@ struct ProfileView: View {
         self.openCollection = openCollection; self.openWishlist = openWishlist
         self.switchAccount = switchAccount; self.signOut = signOut
         _musicService = AppStorage(wrappedValue: "ask", "musicService.\(account)")
+        _collectionView = AppStorage(wrappedValue: .banco, VistaCollezione.preferenceKey(account: account))
     }
 
     private var serviceName: LocalizedStringKey {
@@ -1581,6 +1584,9 @@ struct ProfileView: View {
                         .frame(minHeight: 52).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 Divider()
+                profileRow("Vista collezione", value: Text(collectionView.name)) { showingCollectionViews = true }
+                    .accessibilityIdentifier("collection-view-picker")
+                Divider()
                 Toggle("Tema scuro", isOn: Binding(
                     get: { appearance == "system" ? colorScheme == .dark : appearance == "dark" },
                     set: { appearance = $0 ? "dark" : "light" }
@@ -1602,6 +1608,45 @@ struct ProfileView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(carta.ignoresSafeArea())
+        .fullScreenCover(isPresented: $showingCollectionViews) {
+            NavigationStack {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(VistaCollezione.allCases, id: \.self) { option in
+                            Button {
+                                collectionView = option
+                                showingCollectionViews = false
+                            } label: {
+                                HStack(spacing: 16) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(option.name).font(.headline)
+                                        Text(option.description).font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    if collectionView == option {
+                                        Image(systemName: "checkmark").foregroundStyle(ciliegia)
+                                    }
+                                }
+                                .padding(.vertical, 12)
+                                .frame(minHeight: 52)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(collectionView == option ? .isSelected : [])
+                            .accessibilityIdentifier("collection-view-\(option.rawValue)")
+                            Divider()
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
+                }
+                .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
+                .navigationTitle("Vista collezione").navigationBarTitleDisplayMode(.inline)
+                .modifier(BarraNavigazioneCarta())
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingCollectionViews = false } } }
+            }
+        }
         .fullScreenCover(isPresented: $showingServices) {
             NavigationStack {
                 VStack(spacing: 0) {

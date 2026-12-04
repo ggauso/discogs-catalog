@@ -1242,6 +1242,57 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(app.buttons["Confronta le versioni"].exists)
     }
 
+    func testJukeboxModelPreservesSelectionAndPersistsByAccount() {
+        let app = XCUIApplication()
+        let arguments = ["--ui-test-banco", "--ui-test-profile-switch", "--ui-test-collection-view", "--reset-language", "-AppleLanguages", "(it)"]
+        app.launchArguments = arguments + ["--reset-collection-view"]
+        app.launch()
+
+        let next = app.buttons["Copertina successiva"]
+        XCTAssertTrue(next.waitForExistence(timeout: 12))
+        next.tap()
+        let selected = app.buttons["The African Beat"]
+        XCTAssertTrue(selected.waitForExistence(timeout: 8))
+
+        for model in ["console", "sintonico"] {
+            navigationButton(app, section: "Profilo", label: "Profilo").tap()
+            app.buttons["collection-view-picker"].tap()
+            let option = app.buttons["collection-view-\(model)"]
+            XCTAssertTrue(option.waitForExistence(timeout: 8))
+            option.tap()
+            navigationButton(app, section: "Collezione", label: "Collezione").tap()
+            XCTAssertTrue(app.staticTexts[model.capitalized].waitForExistence(timeout: 8))
+            XCTAssertTrue(selected.exists)
+            capture(app, name: model)
+        }
+
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Sintonico"].waitForExistence(timeout: 12))
+        navigationButton(app, section: "Profilo", label: "Profilo").tap()
+        let switchAccount = app.buttons["Cambia account"]
+        if !switchAccount.isHittable { app.swipeUp() }
+        switchAccount.tap()
+        XCTAssertTrue(app.staticTexts["@lato_b"].waitForExistence(timeout: 8))
+        app.buttons["collection-view-picker"].tap()
+        XCTAssertTrue(app.buttons["collection-view-banco"].isSelected)
+        capture(app, name: "Scelta vista collezione")
+        app.buttons["Chiudi"].tap()
+        switchAccount.tap()
+        XCTAssertTrue(app.staticTexts["@solco_77"].waitForExistence(timeout: 8))
+        app.buttons["collection-view-picker"].tap()
+        XCTAssertTrue(app.buttons["collection-view-sintonico"].isSelected)
+        app.buttons["collection-view-banco"].tap()
+    }
+
+    private func capture(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     func testBrowsingAndOpeningTheSelectedEdition() {
         let app = XCUIApplication()
         app.launchArguments += ["--ui-test-banco", "--reset-language", "-AppleLanguages", "(it)"]

@@ -25,6 +25,11 @@ enum AppLanguage {
 struct VinileA1App: App {
     init() {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--reset-collection-view") {
+            for account in [-1, -2, -777] {
+                UserDefaults.standard.removeObject(forKey: VistaCollezione.preferenceKey(account: account))
+            }
+        }
         if ProcessInfo.processInfo.arguments.contains("--reset-language") {
             UserDefaults.standard.removeObject(forKey: "appLanguage")
         }
@@ -127,7 +132,7 @@ private struct BancoFixture: View {
     @StateObject private var session = DiscogsSession()
     var body: some View {
         TabView(selection: $section) {
-            Collezione(dischi: dischi, indice: $indice).environmentObject(session)
+            Collezione(dischi: dischi, indice: $indice, account: profileAccount).environmentObject(session)
                 .modifier(VisibilitaBarraSistema())
                 .tabItem { Label("Collezione", systemImage: Sezione.collezione.icon) }.tag(Sezione.collezione)
             CercaDiscogs(session: session).modifier(VisibilitaBarraSistema()).tabItem { Label("Cerca", systemImage: Sezione.cerca.icon) }.tag(Sezione.cerca)
@@ -189,6 +194,7 @@ struct Collezione: View {
     let dischi: [Disco]
     @EnvironmentObject private var session: DiscogsSession
     @Binding var indice: Int
+    @AppStorage private var vista: VistaCollezione
     @State private var pannello: Pannello?
     @State private var query = ""
     @State private var showingNotes = false
@@ -197,6 +203,16 @@ struct Collezione: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
     @ScaledMetric private var margine: CGFloat = 20
+
+    init(dischi: [Disco], indice: Binding<Int>, account: Int) {
+        self.dischi = dischi
+        _indice = indice
+        _vista = AppStorage(wrappedValue: .banco, VistaCollezione.preferenceKey(account: account))
+    }
+
+    private var titolo: LocalizedStringKey {
+        vista == .banco ? "Jukebox" : vista.name
+    }
 
     private var dettaglioSelezionato: some View {
         let selected = dischi[min(indice, dischi.count - 1)]
@@ -380,7 +396,7 @@ struct Collezione: View {
             VStack(alignment: .leading, spacing: 0) {
                 if sizeClass == .regular {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Jukebox").font(.system(.largeTitle, design: .serif))
+                        Text(titolo).font(.system(.largeTitle, design: .serif))
                     }
                 } else {
                     HStack {
@@ -391,7 +407,7 @@ struct Collezione: View {
                         }
                     }
                     Divider()
-                    Text("Jukebox").font(.system(.largeTitle, design: .serif))
+                    Text(titolo).font(.system(.largeTitle, design: .serif))
                         .padding(.top, 16)
                 }
                 HStack {
@@ -409,7 +425,8 @@ struct Collezione: View {
                               tasto: { slot in
                                   let i = indice / 4 * 4 + slot
                                   if i < dischi.count { scegli(i) }
-                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {})
+                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {}, modello: vista)
+                        .id(vista)
                         .aspectRatio(1.30, contentMode: .fit)
                         .padding(.vertical, 8)
                         .accessibilityHidden(true)

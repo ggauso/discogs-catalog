@@ -1,6 +1,118 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Vista collezione": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vista collezione"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collection view"
+          }
+        }
+      }
+    },
+    "Banco A1": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco A1"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Banco A1"
+          }
+        }
+      }
+    },
+    "Console": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Console"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Console"
+          }
+        }
+      }
+    },
+    "Sintonico": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sintonico"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sintonico"
+          }
+        }
+      }
+    },
+    "Jukebox in ciliegia e cromo": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jukebox in ciliegia e cromo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cherry and chrome jukebox"
+          }
+        }
+      }
+    },
+    "Mobile in noce e tela": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mobile in noce e tela"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Walnut and cloth cabinet"
+          }
+        }
+      }
+    },
+    "Jukebox da tavolo in smalto": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jukebox da tavolo in smalto"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enamel tabletop jukebox"
+          }
+        }
+      }
+    },
     "Accesso salvato non valido. Accedi di nuovo con Discogs.": {
       "localizations": {
         "it": {

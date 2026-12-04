@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11111111111111111111321 /* Sintonico.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111221 /* Sintonico.usdz */; };
+		A11111111111111111111320 /* Console.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111220 /* Console.usdz */; };
 		A11111111111111111111114 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111115 /* Localizable.xcstrings */; };
 		A11111111111111111111112 /* DettaglioView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111113 /* DettaglioView.swift */; };
 		A11111111111111111111108 /* DiscogsOAuthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111109 /* DiscogsOAuthTests.swift */; };
@@ -38,6 +40,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11111111111111111111221 /* Sintonico.usdz */ = {isa = PBXFileReference; includeInIndex = 1; path = Sintonico.usdz; sourceTree = "<group>"; };
+		A11111111111111111111220 /* Console.usdz */ = {isa = PBXFileReference; includeInIndex = 1; path = Console.usdz; sourceTree = "<group>"; };
 		A11111111111111111111115 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		A11111111111111111111113 /* DettaglioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DettaglioView.swift; sourceTree = "<group>"; };
 		A11111111111111111111109 /* DiscogsOAuthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiscogsOAuthTests.swift; sourceTree = "<group>"; };
@@ -137,6 +141,8 @@
 			isa = PBXGroup;
 			children = (
 				FFB0EEBBF9040699DED86A63 /* Banco.usdz */,
+				A11111111111111111111221 /* Sintonico.usdz */,
+				A11111111111111111111220 /* Console.usdz */,
 				CD553D9AEB7A8BF88DD48227 /* Catalogo.json */,
 				2B92024073FA8FF49DEF01C0 /* Covers */,
 				460CDFDC6B38F10EFF924925 /* Studio.exr */,
@@ -237,6 +243,8 @@
 				A11111111111111111111114 /* Localizable.xcstrings in Resources */,
 				C636326A34D14F59B919D0A1 /* Assets.xcassets in Resources */,
 				8D4C9C6F94BF2A3440E4D7DA /* Banco.usdz in Resources */,
+				A11111111111111111111321 /* Sintonico.usdz in Resources */,
+				A11111111111111111111320 /* Console.usdz in Resources */,
 				56B74466DAEBEF2B9BF47901 /* Catalogo.json in Resources */,
 				A5B8028FC20E5290C24F4D94 /* Covers in Resources */,
 				BB9BFE15A3AFF052F09E5DFA /* Studio.exr in Resources */,
