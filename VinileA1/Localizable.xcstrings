@@ -1,6 +1,70 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Scaffale": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scaffale"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shelf"
+          }
+        }
+      }
+    },
+    "Copertine da sfogliare": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copertine da sfogliare"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse album covers"
+          }
+        }
+      }
+    },
+    "Centra la copertina": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centra la copertina"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Centers the cover"
+          }
+        }
+      }
+    },
+    "Copia %lld di %lld": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia %lld di %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy %lld of %lld"
+          }
+        }
+      }
+    },
     "Vista collezione": {
       "localizations": {
         "it": {

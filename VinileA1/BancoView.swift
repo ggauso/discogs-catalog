@@ -2,7 +2,7 @@ import SceneKit
 import SwiftUI
 
 enum VistaCollezione: String, CaseIterable {
-    case banco, console, sintonico
+    case banco, console, sintonico, scaffale
 
     static func preferenceKey(account: Int) -> String {
         #if DEBUG
@@ -18,6 +18,7 @@ enum VistaCollezione: String, CaseIterable {
         case .banco: "Banco A1"
         case .console: "Console"
         case .sintonico: "Sintonico"
+        case .scaffale: "Scaffale"
         }
     }
 
@@ -26,12 +27,13 @@ enum VistaCollezione: String, CaseIterable {
         case .banco: "Jukebox in ciliegia e cromo"
         case .console: "Mobile in noce e tela"
         case .sintonico: "Jukebox da tavolo in smalto"
+        case .scaffale: "Copertine da sfogliare"
         }
     }
 
     var asset: String {
         switch self {
-        case .banco: "Banco"
+        case .banco, .scaffale: "Banco"
         case .console: "Console"
         case .sintonico: "Sintonico"
         }

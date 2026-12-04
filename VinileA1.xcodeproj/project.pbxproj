@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11111111111111111111421 /* ScaffaleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111420 /* ScaffaleView.swift */; };
 		A11111111111111111111321 /* Sintonico.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111221 /* Sintonico.usdz */; };
 		A11111111111111111111320 /* Console.usdz in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111220 /* Console.usdz */; };
 		A11111111111111111111114 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = A11111111111111111111115 /* Localizable.xcstrings */; };
@@ -40,6 +41,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A11111111111111111111420 /* ScaffaleView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ScaffaleView.swift; sourceTree = "<group>"; };
 		A11111111111111111111221 /* Sintonico.usdz */ = {isa = PBXFileReference; includeInIndex = 1; path = Sintonico.usdz; sourceTree = "<group>"; };
 		A11111111111111111111220 /* Console.usdz */ = {isa = PBXFileReference; includeInIndex = 1; path = Console.usdz; sourceTree = "<group>"; };
 		A11111111111111111111115 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -107,6 +109,7 @@
 				A11111111111111111111115 /* Localizable.xcstrings */,
 				D42D33057AD548D2AF5B9001 /* Assets.xcassets */,
 				BE9E55EE008AC356AC0FC707 /* BancoView.swift */,
+				A11111111111111111111420 /* ScaffaleView.swift */,
 				A11111111111111111111102 /* DiscogsClient.swift */,
 				A11111111111111111111104 /* DiscogsOAuth.swift */,
 				A11111111111111111111106 /* DiscogsSession.swift */,
@@ -259,6 +262,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AD5FCF96E695F0B91E77EA32 /* BancoView.swift in Sources */,
+				A11111111111111111111421 /* ScaffaleView.swift in Sources */,
 				A11111111111111111111101 /* DiscogsClient.swift in Sources */,
 				A11111111111111111111103 /* DiscogsOAuth.swift in Sources */,
 				A11111111111111111111105 /* DiscogsSession.swift in Sources */,

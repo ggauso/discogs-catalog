@@ -419,24 +419,38 @@ struct Collezione: View {
                 if !dischi.isEmpty {
                     let current = min(indice, dischi.count - 1)
                     let disco = dischi[current]
-                    BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
-                              posizione: indice % 4, caricato: false, riduci: riduci,
-                              sfoglia: { scegli(indice + $0) },
-                              tasto: { slot in
-                                  let i = indice / 4 * 4 + slot
-                                  if i < dischi.count { scegli(i) }
-                              }, dettagli: { pannello = .dettaglio }, sulPiatto: {}, modello: vista)
-                        .id(vista)
-                        .aspectRatio(1.30, contentMode: .fit)
-                        .padding(.vertical, 8)
-                        .accessibilityHidden(true)
+                    Group {
+                        if vista == .scaffale {
+                            ScaffaleView(dischi: dischi, indice: current, scegli: scegli) { pannello = .dettaglio }
+                        } else {
+                            BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
+                                      posizione: indice % 4, caricato: false, riduci: riduci,
+                                      sfoglia: { scegli(indice + $0) },
+                                      tasto: { slot in
+                                          let i = indice / 4 * 4 + slot
+                                          if i < dischi.count { scegli(i) }
+                                      }, dettagli: { pannello = .dettaglio }, sulPiatto: {}, modello: vista)
+                                .id(vista)
+                                .aspectRatio(1.30, contentMode: .fit)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .padding(.vertical, 8)
                     Divider()
                     HStack(alignment: .top, spacing: 20) {
-                        Text("A\(indice % 4 + 1)")
-                            .font(.system(.title3, design: .monospaced))
-                            .foregroundStyle(ciliegia)
-                            .frame(width: 38, alignment: .leading)
-                            .padding(.top, 8)
+                        if vista == .scaffale {
+                            Text("\(current + 1) / \(dischi.count)")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 8)
+                                .accessibilityLabel("Copia \(current + 1) di \(dischi.count)")
+                        } else {
+                            Text("A\(indice % 4 + 1)")
+                                .font(.system(.title3, design: .monospaced))
+                                .foregroundStyle(ciliegia)
+                                .frame(width: 38, alignment: .leading)
+                                .padding(.top, 8)
+                        }
                         VStack(alignment: .leading, spacing: 3) {
                             Button { pannello = .dettaglio } label: {
                                 Text(disco.title).font(.system(size: 34, design: .serif))

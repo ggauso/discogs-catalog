@@ -1,6 +1,6 @@
 # Vinile A1
 
-Vinile A1 is an iPhone project for browsing a personal record collection through a choice of 3D jukeboxes. **Banco A1**, **Console**, and **Sintonico** each show two album sleeves side by side. Choose a cabinet in **Profile → Collection view**. The app saves the choice on this device for each Discogs account. Swipe a sleeve to browse, drag the cabinet to rotate it, or tap the selected cover to inspect the release.
+Vinile A1 is an iPhone project for browsing a personal record collection through a choice of 3D jukeboxes. **Banco A1**, **Console**, and **Sintonico** each show two album sleeves side by side. Choose a cabinet in **Profile → Collection view**. The app saves the choice on this device for each Discogs account. The **Shelf** view lets you browse a row of covers with the selected sleeve centered. In a jukebox, swipe a sleeve to browse, drag the cabinet to rotate it, or tap the selected cover to inspect the release.
 
 ## Run the development build
 
