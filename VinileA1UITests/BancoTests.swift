@@ -1441,7 +1441,7 @@ final class BancoTests: XCTestCase {
         XCTAssertEqual(cover.label, selection)
     }
 
-    func testShelfSpinesReachTheWholeCollection() {
+    func testShelfSpinesRotatePastTheCollectionBoundary() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
                                "--reset-language", "-AppleLanguages", "(it)"]
@@ -1454,17 +1454,19 @@ final class BancoTests: XCTestCase {
         let cover = app.buttons["shelf-current-cover"]
         XCTAssertTrue(spines.isHittable)
         XCTAssertFalse(cover.exists)
-        let start = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        let end = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
+        capture(app, name: "Dorsi prima della rotazione")
+        let start = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.32, dy: 0.5))
+        let end = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.5))
         start.press(forDuration: 0.08, thenDragTo: end)
-        XCTAssertEqual(position.label, "Copia 300 di 300")
+        let selected = position.label
+        let number = selected.split(separator: " ").dropFirst().first.flatMap { Int($0) }
+        XCTAssertTrue((280...300).contains(number ?? 0), selected)
         XCTAssertTrue(spines.exists)
         XCTAssertFalse(cover.exists)
-        capture(app, name: "Scaffale ultimo disco")
-        start.tap()
-        XCTAssertEqual(position.label, "Copia 1 di 300")
+        capture(app, name: "Dorsi dopo la rotazione")
+        spines.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(position.label, selected)
         XCTAssertTrue(cover.waitForExistence(timeout: 8))
-        XCTAssertEqual(cover.label, "Blue Lights (Volume 1)")
     }
 
     func testShelfPinchOpensAndClosesTheFan() {
