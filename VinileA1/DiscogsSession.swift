@@ -914,15 +914,22 @@ private struct NavigazioneLateraleKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct CentroDisplayDuoKey: EnvironmentKey {
-    static let defaultValue: CGFloat? = nil
+struct DivisioneDuo {
+    let asse: Axis
+    let centro: CGFloat
+}
+
+private struct DivisioneDuoKey: EnvironmentKey {
+    static let defaultValue: DivisioneDuo? = nil
 }
 
 extension EnvironmentValues {
-    var centroDisplayDuo: CGFloat? {
-        get { self[CentroDisplayDuoKey.self] }
-        set { self[CentroDisplayDuoKey.self] = newValue }
+    var divisioneDuo: DivisioneDuo? {
+        get { self[DivisioneDuoKey.self] }
+        set { self[DivisioneDuoKey.self] = newValue }
     }
+
+    var duoAperto: Bool { divisioneDuo != nil }
 
     var barraSulBordoDestro: Bool {
         if #available(iOS 27.1, *) { return toolbarVerticalEdge == .trailing }
@@ -945,26 +952,81 @@ struct VisibilitaBarraSistema: ViewModifier {
 
 struct NavigazioneAdattiva: ViewModifier {
     @Environment(\.barraSulBordoDestro) private var barraSulBordoDestro
+    @Environment(\.horizontalSizeClass) private var larghezza
+    @Environment(\.verticalSizeClass) private var altezza
     @Binding var selection: Sezione
 
     func body(content: Content) -> some View {
         GeometryReader { geometry in
-            let fullWidth = geometry.size.width + geometry.safeAreaInsets.leading + geometry.safeAreaInsets.trailing
-            let sideNavigation = fullWidth >= 430 && geometry.size.height < 750
-            if sideNavigation {
-                let origin = geometry.frame(in: .global).minX - geometry.safeAreaInsets.leading
-                let center = origin + fullWidth / 2
-                HStack(spacing: 0) {
+            if DispositivoApp.isDuo {
+                let divisione = divisione(per: geometry)
+                let impilati = divisione?.asse == .vertical
+                let altezzaBarra = divisione.map { geometry.frame(in: .global).maxY - $0.centro }
+                ZStack(alignment: .bottomTrailing) {
                     content
                         .environment(\.navigazioneLaterale, true)
-                        .environment(\.centroDisplayDuo, center)
+                        .environment(\.divisioneDuo, divisione)
+                        .padding(.trailing, impilati ? 0 : larghezzaNavigazioneLaterale)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     BarraLaterale(selection: $selection)
+                        .frame(height: impilati ? max(0, altezzaBarra ?? 0) : geometry.size.height)
                         .ignoresSafeArea(.container, edges: barraSulBordoDestro ? .bottom : [])
                 }
                 .ignoresSafeArea(.container, edges: barraSulBordoDestro ? .trailing : [])
             } else {
                 content.environment(\.navigazioneLaterale, false)
+            }
+        }
+    }
+
+    private func divisione(per geometry: GeometryProxy) -> DivisioneDuo? {
+        guard larghezza == .regular, altezza == .regular else { return nil }
+        let frame = geometry.frame(in: .global)
+        let inset = geometry.safeAreaInsets
+        let larghezzaDisplay = frame.width + inset.leading + inset.trailing
+        let altezzaDisplay = frame.height + inset.top + inset.bottom
+        if altezzaDisplay > larghezzaDisplay {
+            return DivisioneDuo(asse: .vertical, centro: frame.minY - inset.top + altezzaDisplay / 2)
+        }
+        return DivisioneDuo(asse: .horizontal, centro: frame.minX - inset.leading + larghezzaDisplay / 2)
+    }
+}
+
+struct PannelliDuo<Primo: View, Dettaglio: View>: View {
+    let divisione: DivisioneDuo
+    @ViewBuilder let primo: () -> Primo
+    @ViewBuilder let dettaglio: () -> Dettaglio
+
+    private let separatore = coloreTema(chiaro: UIColor(red: 0.80, green: 0.75, blue: 0.69, alpha: 1),
+                                       scuro: UIColor(red: 0.39, green: 0.34, blue: 0.31, alpha: 1))
+
+    var body: some View {
+        GeometryReader { geometry in
+            let frame = geometry.frame(in: .global)
+            if divisione.asse == .vertical {
+                VStack(spacing: 0) {
+                    primo()
+                        .frame(maxWidth: .infinity)
+                        .frame(height: max(0, min(frame.height, divisione.centro - frame.minY)))
+                        .overlay(alignment: .bottom) {
+                            separatore.frame(height: 1).allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    dettaglio()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.trailing, larghezzaNavigazioneLaterale)
+                }
+            } else {
+                HStack(spacing: 0) {
+                    primo()
+                        .frame(maxHeight: .infinity)
+                        .frame(width: max(0, min(frame.width, divisione.centro - frame.minX)))
+                        .overlay(alignment: .trailing) {
+                            separatore.frame(width: 1).padding(.vertical, 28)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    dettaglio()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
     }
@@ -1017,9 +1079,8 @@ private struct BarraLaterale: View {
 
 struct CercaDiscogs: View {
     @ObservedObject var session: DiscogsSession
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
-    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
+    @Environment(\.duoAperto) private var duoOpen
+    @Environment(\.divisioneDuo) private var divisioneDuo
     @State private var query = ""
     @State private var submitted = ""
     @State private var results: [DiscogsClient.SearchPage.Result] = []
@@ -1038,20 +1099,16 @@ struct CercaDiscogs: View {
 
     private var recentKey: String { "search.recent.\(session.identity?.id ?? 0)" }
 
-    private var duoOpen: Bool { navigazioneLaterale && sizeClass == .regular }
-
     var body: some View {
-        GeometryReader { geometry in
+        Group {
             Group {
-                if duoOpen {
-                    HStack(spacing: 0) {
+                if let divisioneDuo {
+                    PannelliDuo(divisione: divisioneDuo) {
                         searchList
-                            .frame(width: larghezzaMetaDuo(geometry, centro: centroDisplayDuo))
-                            .frame(maxHeight: .infinity)
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("search-list-panel")
+                    } dettaglio: {
                         searchDetail
-                            .overlay(alignment: .leading) { LineaPannelloDuo() }
                     }
                 } else {
                     NavigationSplitView {
@@ -1336,9 +1393,8 @@ private struct RicercaDuoBar: UIViewRepresentable {
 
 struct WishlistDiscogs: View {
     @ObservedObject var session: DiscogsSession
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
-    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
+    @Environment(\.duoAperto) private var duoOpen
+    @Environment(\.divisioneDuo) private var divisioneDuo
     @State private var wants: [DiscogsClient.WantsPage.Want] = []
     @State private var selected: Int?
     @State private var loading = false
@@ -1347,23 +1403,20 @@ struct WishlistDiscogs: View {
     @State private var loadID = UUID()
     @State private var navigationIdentity = UUID()
 
-    private var duoOpen: Bool { navigazioneLaterale && sizeClass == .regular }
-
     var body: some View {
-        GeometryReader { geometry in
+        Group {
             Group {
-                if duoOpen {
-                    HStack(spacing: 0) {
+                if let divisioneDuo {
+                    PannelliDuo(divisione: divisioneDuo) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Wishlist").font(.system(.largeTitle, design: .serif)).padding(.horizontal, 20).padding(.top, 24).padding(.bottom, 12)
                             wishlistList
                         }
-                            .frame(width: larghezzaMetaDuo(geometry, centro: centroDisplayDuo))
-                            .frame(maxHeight: .infinity, alignment: .topLeading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .background(carta)
-                            .modifier(BordoPannelloDuo())
                             .accessibilityElement(children: .contain)
                             .accessibilityIdentifier("wishlist-list-panel")
+                    } dettaglio: {
                         NavigationStack { wishlistDetail }.id(selected)
                     }
                 } else {

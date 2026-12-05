@@ -11,7 +11,7 @@ struct DettaglioView: View {
     var onSearchAgain: (() -> Void)? = nil
     var onReturnToResults: (() -> Void)? = nil
     var returnLabel: LocalizedStringKey = "Ai risultati"
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.duoAperto) private var duoAperto
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
 
     @State private var release: DiscogsClient.Release?
@@ -65,7 +65,7 @@ struct DettaglioView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
+                if navigazioneLaterale && !duoAperto, let onReturnToResults {
                     Button(action: onReturnToResults) {
                         Label(returnLabel, systemImage: "chevron.left")
                             .frame(minHeight: 44)
@@ -580,7 +580,7 @@ struct VersioniDiscogs: View {
     var onSearchAgain: (() -> Void)? = nil
     var onReturnToResults: (() -> Void)? = nil
     var returnLabel: LocalizedStringKey = "Ai risultati"
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.duoAperto) private var duoAperto
     @Environment(\.navigazioneLaterale) private var navigazioneLaterale
     @State private var versions: [DiscogsClient.VersionsPage.Version] = []
     @State private var page = 0
@@ -590,7 +590,7 @@ struct VersioniDiscogs: View {
 
     var body: some View {
         List {
-            if navigazioneLaterale && sizeClass == .compact, let onReturnToResults {
+            if navigazioneLaterale && !duoAperto, let onReturnToResults {
                 Button(action: onReturnToResults) { Label(returnLabel, systemImage: "chevron.left") }
                     .foregroundStyle(ciliegia)
                     .listRowBackground(carta)

@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Mostra i dorsi": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra i dorsi"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the spines"
+          }
+        }
+      }
+    },
+    "Sfoglia le copertine": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sfoglia le copertine"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse the sleeves"
+          }
+        }
+      }
+    },
+    "Scorri la collezione": {
+      "localizations": {
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scorri la collezione"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse the collection"
+          }
+        }
+      }
+    },
     "Scaffale": {
       "localizations": {
         "it": {

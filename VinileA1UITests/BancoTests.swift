@@ -801,27 +801,24 @@ final class BancoTests: XCTestCase {
     }
 
     func testDuoOpenCollectionListAndDetailHierarchy() throws {
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-removals", "--reset-language", "-AppleLanguages", "(it)"]
         app.launch()
         let all = app.buttons["Mostra tutti i dischi"]
         XCTAssertTrue(all.waitForExistence(timeout: 15))
-        guard app.frame.width >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
+        let window = app.windows.firstMatch.frame
+        guard min(window.width, window.height) >= 600 else { throw XCTSkip("Richiede il display Duo aperto") }
         XCTAssertTrue(app.buttons["Ultimi dischi aggiunti"].exists)
         let left = app.descendants(matching: .any)["duo-banco-panel"]
         let right = app.descendants(matching: .any)["duo-detail-panel"]
         XCTAssertTrue(left.waitForExistence(timeout: 8))
         XCTAssertTrue(right.exists)
-        let halfWidth = left.frame.width
-        let leftEdge = left.frame.maxX
-        XCTAssertEqual(halfWidth, right.frame.width, accuracy: 8,
-                       "Le due metà fisiche hanno la stessa larghezza")
+        assertDuoSplit(window: window, primary: left, detail: right, profile: app.buttons["side-nav-Profilo"])
         XCTAssertTrue(app.staticTexts["Jukebox"].firstMatch.isHittable)
         XCTAssertTrue(app.staticTexts["Edizione in collezione"].isHittable)
         let home = XCTAttachment(screenshot: app.screenshot())
         home.name = "Duo aperto Jukebox"; home.lifetime = .keepAlways; add(home)
+        if !all.isHittable { left.swipeUp() }
         all.tap()
         XCTAssertTrue(app.buttons["collection-copy-102"].waitForExistence(timeout: 8))
         let list = XCTAttachment(screenshot: app.screenshot())
@@ -839,21 +836,20 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Studio"].exists)
         let notesPanel = app.descendants(matching: .any)["copy-notes-panel"]
         XCTAssertTrue(notesPanel.exists)
-        XCTAssertEqual(left.frame.width, halfWidth, accuracy: 8)
-        XCTAssertEqual(notesPanel.frame.maxX, right.frame.maxX, accuracy: 8)
+        assertDuoSplit(window: window, primary: left, detail: right, profile: app.buttons["side-nav-Profilo"])
         XCTAssertTrue(app.staticTexts["Jukebox"].firstMatch.exists)
         app.buttons["Chiudi"].tap()
         app.buttons["side-nav-Cerca"].tap()
         let searchPanel = app.descendants(matching: .any)["search-list-panel"]
         XCTAssertTrue(searchPanel.waitForExistence(timeout: 8))
-        XCTAssertEqual(searchPanel.frame.width, halfWidth, accuracy: 8, "Ricerca mantiene la divisione 50/50")
+        assertDuoPrimaryEdge(searchPanel, window: window)
         let searchField = app.searchFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 8))
-        XCTAssertLessThan(leftEdge - searchField.frame.maxX, 48, "La ricerca utilizza la larghezza disponibile")
+        XCTAssertLessThan(searchPanel.frame.maxX - searchField.frame.maxX, 48, "La ricerca utilizza la larghezza disponibile")
         app.buttons["side-nav-Wishlist"].tap()
         let wishlistPanel = app.descendants(matching: .any)["wishlist-list-panel"]
         XCTAssertTrue(wishlistPanel.waitForExistence(timeout: 8))
-        XCTAssertEqual(wishlistPanel.frame.width, halfWidth, accuracy: 8, "Wishlist mantiene la divisione 50/50")
+        assertDuoPrimaryEdge(wishlistPanel, window: window)
     }
 
     func testDuoOpenLargeTextKeepsActionsReachable() throws {
@@ -1334,20 +1330,104 @@ final class BancoTests: XCTestCase {
         app.launch()
         chooseShelf(app)
         let cover = app.buttons["shelf-current-cover"]
-        XCTAssertTrue(cover.waitForExistence(timeout: 12))
+        let fan = app.buttons["shelf-fan-toggle"]
+        let spines = app.descendants(matching: .any)["shelf-spines"]
+        let position = app.staticTexts["shelf-position"]
+        XCTAssertTrue(spines.waitForExistence(timeout: 12))
+        XCTAssertFalse(cover.exists)
+        capture(app, name: "Scaffale dorsi chiuso")
+        openShelfFanIfNeeded(app)
         XCTAssertEqual(cover.label, "Blue Lights (Volume 1)")
         capture(app, name: "Scaffale chiaro")
         cover.swipeLeft()
         XCTAssertTrue(cover.waitForExistence(timeout: 8))
         XCTAssertNotEqual(cover.label, "Blue Lights (Volume 1)")
+        XCTAssertFalse(app.buttons["Alla collezione"].exists)
         let selection = cover.label
+        let selectedPosition = position.label
+        fan.tap()
+        XCTAssertTrue(spines.waitForExistence(timeout: 8))
+        XCTAssertFalse(cover.exists)
+        XCTAssertEqual(position.label, selectedPosition)
+        openShelfFanIfNeeded(app)
+        XCTAssertEqual(cover.label, selection)
         cover.tap()
-        let back = app.buttons["Alla collezione"]
-        XCTAssertTrue(back.waitForExistence(timeout: 8))
-        XCTAssertTrue(app.staticTexts[selection].waitForExistence(timeout: 8))
-        back.tap()
+        let detail = app.descendants(matching: .any)["duo-detail-panel"]
+        if detail.exists {
+            XCTAssertTrue(detail.staticTexts[selection].firstMatch.waitForExistence(timeout: 8))
+        } else {
+            let back = app.buttons["Alla collezione"]
+            XCTAssertTrue(back.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.staticTexts[selection].waitForExistence(timeout: 8))
+            back.tap()
+        }
         XCTAssertTrue(cover.waitForExistence(timeout: 8))
         XCTAssertEqual(cover.label, selection)
+    }
+
+    func testShelfSpinesReachTheWholeCollection() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
+                               "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        chooseShelf(app)
+        let position = app.staticTexts["shelf-position"]
+        XCTAssertTrue(position.waitForExistence(timeout: 10))
+        XCTAssertEqual(position.label, "Copia 1 di 300")
+        let spines = app.descendants(matching: .any)["shelf-spines"]
+        let cover = app.buttons["shelf-current-cover"]
+        XCTAssertTrue(spines.isHittable)
+        XCTAssertFalse(cover.exists)
+        let start = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
+        let end = spines.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5))
+        start.press(forDuration: 0.08, thenDragTo: end)
+        XCTAssertEqual(position.label, "Copia 300 di 300")
+        XCTAssertTrue(spines.exists)
+        XCTAssertFalse(cover.exists)
+        capture(app, name: "Scaffale ultimo disco")
+        start.tap()
+        XCTAssertEqual(position.label, "Copia 1 di 300")
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        XCTAssertEqual(cover.label, "Blue Lights (Volume 1)")
+    }
+
+    func testShelfPinchOpensAndClosesTheFan() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
+                               "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        chooseShelf(app)
+        let shelf = app.descendants(matching: .any)["shelf-scene"]
+        let spines = app.descendants(matching: .any)["shelf-spines"]
+        let cover = app.buttons["shelf-current-cover"]
+        XCTAssertTrue(spines.waitForExistence(timeout: 10))
+        spines.pinch(withScale: 1.5, velocity: 1)
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        let position = app.staticTexts["shelf-position"]
+        let selected = position.label
+        shelf.pinch(withScale: 0.6, velocity: -1)
+        XCTAssertTrue(spines.waitForExistence(timeout: 8))
+        XCTAssertFalse(cover.exists)
+        XCTAssertEqual(position.label, selected)
+    }
+
+    func testClassicIPhoneKeepsPortraitWhenRotated() throws {
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view"]
+        app.launch()
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 12))
+        guard !app.buttons["side-nav-Cerca"].exists else { throw XCTSkip("Richiede un iPhone classico") }
+        XCTAssertLessThan(window.frame.width, window.frame.height)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let landscape = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let frame = window.frame
+            return frame.width > frame.height
+        }, object: nil)
+        landscape.isInverted = true
+        wait(for: [landscape], timeout: 3)
     }
 
     func testShelfKeepsTheSecondCopyAndItsListeningLink() {
@@ -1357,23 +1437,31 @@ final class BancoTests: XCTestCase {
                                "-appAppearance", "dark"]
         app.launch()
         chooseShelf(app)
+        let primary = app.descendants(matching: .any)["duo-banco-panel"]
         let all = app.buttons["Mostra tutti i dischi"]
         XCTAssertTrue(all.waitForExistence(timeout: 10))
-        if !all.isHittable { app.swipeUp() }
+        if !all.isHittable {
+            if primary.exists { primary.swipeUp() }
+            else { app.swipeUp() }
+        }
         all.tap()
         let second = app.buttons["collection-copy-102"]
         XCTAssertTrue(second.waitForExistence(timeout: 8))
         second.tap()
+        openShelfFanIfNeeded(app)
         capture(app, name: "Scaffale scuro con copertina mancante")
-        let left = app.descendants(matching: .any)["duo-banco-panel"]
-        let duoOpen = app.descendants(matching: .any)["duo-detail-panel"].exists
+        let detail = app.descendants(matching: .any)["duo-detail-panel"]
+        let duoOpen = detail.exists
         if duoOpen {
-            XCTAssertEqual(left.frame.maxX, app.windows.firstMatch.frame.midX, accuracy: 2)
+            assertDuoSplit(window: app.windows.firstMatch.frame, primary: primary, detail: detail,
+                           profile: app.buttons["side-nav-Profilo"])
+            XCTAssertFalse(app.tabBars.firstMatch.isHittable)
         } else {
             app.buttons["Apri edizione"].tap()
         }
         let notes = app.buttons["Note della copia"].firstMatch
         XCTAssertTrue(notes.waitForExistence(timeout: 8))
+        if duoOpen && !notes.isHittable { primary.swipeUp() }
         notes.tap()
         XCTAssertTrue(app.staticTexts["Seconda copia"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Studio"].exists)
@@ -1385,8 +1473,48 @@ final class BancoTests: XCTestCase {
         let position = app.staticTexts["shelf-position"]
         XCTAssertTrue(position.waitForExistence(timeout: 8))
         XCTAssertEqual(position.label, "Copia 2 di 2")
-        app.buttons["shelf-current-cover"].swipeRight(velocity: .fast)
+        openShelfFanIfNeeded(app)
+        let cover = app.buttons["shelf-current-cover"]
+        if !cover.isHittable {
+            if duoOpen { primary.swipeDown() }
+            else { app.swipeDown() }
+        }
+        cover.swipeRight(velocity: .fast)
         XCTAssertEqual(position.label, "Copia 1 di 2")
+    }
+
+    private func openShelfFanIfNeeded(_ app: XCUIApplication) {
+        let cover = app.buttons["shelf-current-cover"]
+        if !cover.exists {
+            let fan = app.buttons["shelf-fan-toggle"]
+            XCTAssertTrue(fan.waitForExistence(timeout: 8))
+            if !fan.isHittable {
+                let primary = app.descendants(matching: .any)["duo-banco-panel"]
+                if primary.exists { primary.swipeDown() }
+                else { app.swipeDown() }
+            }
+            fan.tap()
+        }
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+    }
+
+    private func assertDuoPrimaryEdge(_ primary: XCUIElement, window: CGRect,
+                                      file: StaticString = #filePath, line: UInt = #line) {
+        let portrait = window.height > window.width
+        XCTAssertEqual(portrait ? primary.frame.maxY : primary.frame.maxX,
+                       portrait ? window.midY : window.midX, accuracy: 2, file: file, line: line)
+    }
+
+    private func assertDuoSplit(window: CGRect, primary: XCUIElement, detail: XCUIElement, profile: XCUIElement,
+                                file: StaticString = #filePath, line: UInt = #line) {
+        assertDuoPrimaryEdge(primary, window: window, file: file, line: line)
+        if window.height > window.width {
+            XCTAssertEqual(detail.frame.minY, window.midY, accuracy: 2, file: file, line: line)
+            XCTAssertGreaterThan(profile.frame.minY, window.midY, file: file, line: line)
+        } else {
+            XCTAssertEqual(detail.frame.minX, window.midX, accuracy: 2, file: file, line: line)
+        }
+        XCTAssertGreaterThan(profile.frame.minX, window.midX, file: file, line: line)
     }
 
     private func chooseShelf(_ app: XCUIApplication) {

@@ -1,4 +1,6 @@
+import Darwin
 import SwiftUI
+import UIKit
 
 struct Disco: Decodable, Identifiable {
     let id: Int
@@ -21,8 +23,32 @@ enum AppLanguage {
     }
 }
 
+enum DispositivoApp {
+    static let isDuo: Bool = {
+        #if targetEnvironment(simulator)
+        let modello = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"]
+        #else
+        var sistema = utsname()
+        guard uname(&sistema) == 0 else { return false }
+        let modello = withUnsafeBytes(of: sistema.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        #endif
+        return modello == "iPhone19,4"
+    }()
+}
+
+private final class OrientamentoApp: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        DispositivoApp.isDuo ? .allButUpsideDown : .portrait
+    }
+}
+
 @main
 struct VinileA1App: App {
+    @UIApplicationDelegateAdaptor(OrientamentoApp.self) private var orientamento
+
     init() {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("--reset-collection-view") {
@@ -156,26 +182,6 @@ private struct BancoFixture: View {
 #endif
 
 let larghezzaNavigazioneLaterale: CGFloat = 78
-func larghezzaMetaDuo(_ geometry: GeometryProxy, centro: CGFloat?) -> CGFloat {
-    guard let centro else { return (geometry.size.width + larghezzaNavigazioneLaterale) / 2 }
-    return centro - geometry.frame(in: .global).minX
-}
-
-struct LineaPannelloDuo: View {
-    var body: some View {
-        Color(red: 0.8039, green: 0.7529, blue: 0.6863)
-            .frame(width: 1)
-            .padding(.vertical, 28)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-struct BordoPannelloDuo: ViewModifier {
-    func body(content: Content) -> some View {
-        content.overlay(alignment: .trailing) { LineaPannelloDuo() }
-    }
-}
 
 func coloreTema(chiaro: UIColor, scuro: UIColor) -> Color {
     Color(uiColor: UIColor { traits in traits.userInterfaceStyle == .dark ? scuro : chiaro })
@@ -202,8 +208,8 @@ struct Collezione: View {
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(\.accessibilityReduceMotion) private var riduci
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @Environment(\.navigazioneLaterale) private var navigazioneLaterale
-    @Environment(\.centroDisplayDuo) private var centroDisplayDuo
+    @Environment(\.duoAperto) private var duoAperto
+    @Environment(\.divisioneDuo) private var divisioneDuo
     @ScaledMetric private var margine: CGFloat = 20
 
     init(dischi: [Disco], indice: Binding<Int>, account: Int) {
@@ -216,10 +222,15 @@ struct Collezione: View {
         vista == .banco ? "Jukebox" : vista.name
     }
 
+    private var scaffaleImpilato: Bool {
+        vista == .scaffale && divisioneDuo?.asse == .vertical
+    }
+
     private var dettaglioSelezionato: some View {
         let selected = dischi[min(indice, dischi.count - 1)]
         return NavigationStack {
             DettaglioView(disco: selected, session: session, inPannello: true)
+                .toolbar(divisioneDuo?.asse == .vertical ? .hidden : .automatic, for: .navigationBar)
         }
         .id(selected.instanceID ?? selected.id)
     }
@@ -228,57 +239,45 @@ struct Collezione: View {
         indice = (posizione + dischi.count) % dischi.count
     }
 
+    private func apriEdizione() {
+        if duoAperto { showingNotes = false }
+        else { pannello = .dettaglio }
+    }
+
     var body: some View {
         Group {
-            if sizeClass == .regular && navigazioneLaterale && !dischi.isEmpty {
-                GeometryReader { geometry in
-                    // The right navigation rail occupies part of the right physical half.
-                    let leftWidth = larghezzaMetaDuo(geometry, centro: centroDisplayDuo)
-                    HStack(spacing: 0) {
-                        bancoContent
-                            .frame(width: leftWidth)
-                            .background(carta)
-                            .modifier(BordoPannelloDuo())
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("duo-banco-panel")
-                        Group {
-                            if showingNotes {
-                                NavigationStack {
-                                    NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session, mostraRitorno: false)
-                                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingNotes = false } } }
-                                }
-                                .accessibilityIdentifier("copy-notes-panel")
-                            } else {
-                                dettaglioSelezionato
+            if let divisioneDuo, !dischi.isEmpty {
+                PannelliDuo(divisione: divisioneDuo) {
+                    bancoContent
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(carta)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityIdentifier("duo-banco-panel")
+                } dettaglio: {
+                    Group {
+                        if showingNotes {
+                            NavigationStack {
+                                NoteCopiaView(disco: dischi[min(indice, dischi.count - 1)], session: session, mostraRitorno: false)
+                                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { showingNotes = false } } }
                             }
+                            .accessibilityIdentifier("copy-notes-panel")
+                        } else {
+                            dettaglioSelezionato
                         }
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityIdentifier("duo-detail-panel")
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("duo-detail-panel")
                 }
-            } else if sizeClass == .regular && !dischi.isEmpty {
-                GeometryReader { geometry in
-                    NavigationSplitView(columnVisibility: $columnVisibility) {
-                        bancoContent
-                            .background(carta)
-                            .overlay(alignment: .trailing) {
-                                if navigazioneLaterale {
-                                    Color(red: 0.8039, green: 0.7529, blue: 0.6863)
-                                        .frame(width: 1)
-                                        .padding(.vertical, 28)
-                                }
-                            }
-                            .navigationSplitViewColumnWidth(
-                                min: 280,
-                                ideal: navigazioneLaterale ? larghezzaMetaDuo(geometry, centro: centroDisplayDuo) : 350,
-                                max: navigazioneLaterale ? 600 : 440
-                            )
-                    } detail: {
-                        dettaglioSelezionato
-                    }
-                    .navigationSplitViewStyle(.balanced)
+            } else if sizeClass == .regular && !DispositivoApp.isDuo && !dischi.isEmpty {
+                NavigationSplitView(columnVisibility: $columnVisibility) {
+                    bancoContent
+                        .background(carta)
+                        .navigationSplitViewColumnWidth(min: 280, ideal: 350, max: 440)
+                } detail: {
+                    dettaglioSelezionato
                 }
+                .navigationSplitViewStyle(.balanced)
             } else {
                 bancoContent
             }
@@ -297,8 +296,11 @@ struct Collezione: View {
         }
         .background(carta.ignoresSafeArea()).foregroundStyle(inchiostro)
         .tint(ciliegia)
+        .onChange(of: duoAperto) { _, aperto in
+            if aperto && pannello == .dettaglio { pannello = nil }
+        }
         .fullScreenCover(isPresented: Binding(
-            get: { showingNotes && !(sizeClass == .regular && navigazioneLaterale) },
+            get: { showingNotes && !duoAperto },
             set: { showingNotes = $0 }
         )) {
             if !dischi.isEmpty {
@@ -396,7 +398,7 @@ struct Collezione: View {
     private var bancoContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if sizeClass == .regular {
+                if duoAperto || sizeClass == .regular {
                     HStack(alignment: .firstTextBaseline) {
                         Text(titolo).font(.system(.largeTitle, design: .serif))
                     }
@@ -423,7 +425,8 @@ struct Collezione: View {
                     let disco = dischi[current]
                     Group {
                         if vista == .scaffale {
-                            ScaffaleView(dischi: dischi, indice: current, scegli: scegli) { pannello = .dettaglio }
+                            ScaffaleView(dischi: dischi, indice: current, compatto: scaffaleImpilato,
+                                         scegli: scegli, apri: apriEdizione)
                         } else {
                             BancoView(disco: disco, seguente: dischi[(current + 1) % dischi.count],
                                       posizione: indice % 4, caricato: false, riduci: riduci,
@@ -431,7 +434,7 @@ struct Collezione: View {
                                       tasto: { slot in
                                           let i = indice / 4 * 4 + slot
                                           if i < dischi.count { scegli(i) }
-                                      }, dettagli: { pannello = .dettaglio }, sulPiatto: {}, modello: vista)
+                                      }, dettagli: apriEdizione, sulPiatto: {}, modello: vista)
                                 .id(vista)
                                 .aspectRatio(1.30, contentMode: .fit)
                                 .accessibilityHidden(true)
@@ -440,14 +443,7 @@ struct Collezione: View {
                     .padding(.vertical, 8)
                     Divider()
                     HStack(alignment: .top, spacing: 20) {
-                        if vista == .scaffale {
-                            Text("\(current + 1) / \(dischi.count)")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(secondario)
-                                .padding(.top, 8)
-                                .accessibilityLabel("Copia \(current + 1) di \(dischi.count)")
-                                .accessibilityIdentifier("shelf-position")
-                        } else {
+                        if vista != .scaffale {
                             Text("A\(indice % 4 + 1)")
                                 .font(.system(.title3, design: .monospaced))
                                 .foregroundStyle(ciliegia)
@@ -455,14 +451,16 @@ struct Collezione: View {
                                 .padding(.top, 8)
                         }
                         VStack(alignment: .leading, spacing: 3) {
-                            Button { pannello = .dettaglio } label: {
-                                Text(disco.title).font(.system(.largeTitle, design: .serif))
+                            Button(action: apriEdizione) {
+                                Text(disco.title).font(.system(vista == .scaffale ? .title2 : .largeTitle, design: .serif))
                                     .multilineTextAlignment(.leading)
                             }.accessibilityHint("Apre i dettagli dell’edizione")
-                            Text(disco.artist).font(.title3)
-                            Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
+                            Text(disco.artist).font(vista == .scaffale ? .subheadline : .title3)
+                            if vista != .scaffale || !duoAperto {
+                                Text(disco.metadata).font(.footnote).foregroundStyle(secondario).padding(.top, 4)
+                            }
                         }
-                    }.padding(.top, 12)
+                    }.padding(.top, scaffaleImpilato ? 8 : 12)
                     HStack(spacing: 8) {
                         Button { scegli(indice - 1) } label: { freccia("chevron.left") }
                             .accessibilityLabel("Copertina precedente")
@@ -470,12 +468,12 @@ struct Collezione: View {
                         Button { scegli(indice + 1) } label: { freccia("chevron.right") }
                             .accessibilityLabel("Copertina successiva")
                     }
-                    .padding(.top, 16)
+                    .padding(.top, scaffaleImpilato ? 8 : 16)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) { azioniCollezione }
                         VStack(alignment: .leading, spacing: 8) { azioniCollezione }
                     }
-                    .padding(.top, 16)
+                    .padding(.top, scaffaleImpilato ? 8 : 16)
                     HStack {
                         Link("Data provided by Discogs.", destination: disco.url)
                             .underline().font(.footnote).foregroundStyle(secondario)
@@ -489,19 +487,21 @@ struct Collezione: View {
                     ContentUnavailableView("Catalogo non disponibile", systemImage: "opticaldisc")
                 }
             }.padding(.horizontal, min(margine, 28))
-                .padding(.top, navigazioneLaterale && sizeClass == .regular ? 24 : 0)
+                .padding(.top, duoAperto ? (scaffaleImpilato ? 12 : 24) : 0)
                 .padding(.bottom, 24)
         }
     }
 
     @ViewBuilder private func azioneEdizione(_ disco: Disco) -> some View {
-        if sizeClass == .regular && disco.instanceID != nil {
+        if duoAperto && disco.instanceID == nil {
+            Spacer(minLength: 0)
+        } else if (duoAperto || sizeClass == .regular && !DispositivoApp.isDuo) && disco.instanceID != nil {
             Button("Note della copia") { showingNotes = true }
                 .font(.headline).foregroundStyle(ciliegia)
                 .frame(maxWidth: .infinity, minHeight: 50)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(ciliegia.opacity(0.35)))
         } else {
-            Button { pannello = .dettaglio } label: {
+            Button(action: apriEdizione) {
                 Text("Apri edizione")
                     .font(.headline).foregroundStyle(.white)
                     .padding(.vertical, 8)
