@@ -94,6 +94,44 @@ struct DiscogsClient {
         let releases: [CollectionItem]
     }
 
+    struct CollectionValue: Decodable {
+        let minimum: String?
+        let median: String?
+        let maximum: String?
+
+        var isEmpty: Bool { minimum == nil && median == nil && maximum == nil }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            func amount(_ key: CodingKeys) throws -> String? {
+                let text = try values.decodeIfPresent(String.self, forKey: key)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let text, text.contains(where: \.isNumber) else { return nil }
+                return text
+            }
+            minimum = try amount(.minimum)
+            median = try amount(.median)
+            maximum = try amount(.maximum)
+        }
+
+        private enum CodingKeys: String, CodingKey { case minimum, median, maximum }
+    }
+
+    struct MarketplacePrice: Decodable {
+        let value: Decimal
+        let currency: String
+
+        var isUsable: Bool {
+            value > 0 && Locale.Currency(currency).isISOCurrency
+        }
+    }
+
+    struct MarketplaceStats: Decodable {
+        let lowest_price: MarketplacePrice?
+        let num_for_sale: Int?
+        let blocked_from_sale: Bool?
+    }
+
     struct AddedCopy: Decodable { let instance_id: Int }
     struct WriteResponse: Decodable {}
 
@@ -256,6 +294,18 @@ struct DiscogsClient {
                               URLQueryItem(name: "per_page", value: "100")])
     }
 
+    func collectionValue(username: String) async throws -> CollectionValue {
+        try await get(path: ["users", username, "collection", "value"], live: true)
+    }
+
+    func marketplaceStats(releaseID: Int) async throws -> MarketplaceStats {
+        try await get(path: ["marketplace", "stats", String(releaseID)], live: true)
+    }
+
+    func priceSuggestions(releaseID: Int) async throws -> [String: MarketplacePrice?] {
+        try await get(path: ["marketplace", "price_suggestions", String(releaseID)], live: true)
+    }
+
     func copiesOfRelease(username: String, releaseID: Int, page: Int) async throws -> CollectionPage {
         try await get(path: ["users", username, "collection", "releases", String(releaseID)],
                       query: [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "per_page", value: "100")])
@@ -277,19 +327,22 @@ struct DiscogsClient {
         let _: WriteResponse = try await request(path: ["users", username, "wants", String(releaseID)], method: "DELETE")
     }
 
-    private func get<Response: Decodable>(path: [String], query: [URLQueryItem] = []) async throws -> Response {
-        try await request(path: path, query: query, method: "GET")
+    private func get<Response: Decodable>(path: [String], query: [URLQueryItem] = [],
+                                           live: Bool = false) async throws -> Response {
+        try await request(path: path, query: query, method: "GET", live: live)
     }
 
-    private func request<Response: Decodable>(path: [String], query: [URLQueryItem] = [], method: String) async throws -> Response {
+    private func request<Response: Decodable>(path: [String], query: [URLQueryItem] = [],
+                                               method: String, live: Bool = false) async throws -> Response {
         let url = path.reduce(baseURL) { $0.appendingPathComponent($1) }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw Failure.invalidResponse
         }
         if !query.isEmpty { components.queryItems = query }
         guard let requestURL = components.url else { throw Failure.invalidResponse }
-        var request = URLRequest(url: requestURL)
+        var request = URLRequest(url: requestURL, cachePolicy: live ? .reloadIgnoringLocalCacheData : .useProtocolCachePolicy)
         request.httpMethod = method
+        if live { request.setValue("no-store", forHTTPHeaderField: "Cache-Control") }
         request.setValue("VinileA1/0.1", forHTTPHeaderField: "User-Agent")
         request.setValue(authorization(request), forHTTPHeaderField: "Authorization")
         request.setValue("application/vnd.discogs.v2.discogs+json", forHTTPHeaderField: "Accept")

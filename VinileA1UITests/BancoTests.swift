@@ -1323,6 +1323,82 @@ final class BancoTests: XCTestCase {
         app.buttons["collection-view-banco"].tap()
     }
 
+    func testDiscogsShowsCollectionEstimateAndEditionPrices() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-market-values", "--reset-collection-view",
+                               "--reset-language", "-AppleLanguages", "(it)"]
+        app.launch()
+        let profile = navigationButton(app, section: "Profilo", label: "Profilo")
+        XCTAssertTrue(profile.waitForExistence(timeout: 12))
+        profile.tap()
+        let median = app.staticTexts["collection-value-median"]
+        XCTAssertTrue(median.waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["collection-value-minimum"].label, "€24.00")
+        XCTAssertEqual(median.label, "€48.00")
+        XCTAssertEqual(app.staticTexts["collection-value-maximum"].label, "€76.00")
+        capture(app, name: "Stima collezione Discogs")
+
+        navigationButton(app, section: "Collezione", label: "Collezione").tap()
+        openFixtureEdition(app)
+        let lowest = app.staticTexts["edition-market-lowest"]
+        XCTAssertTrue(lowest.waitForExistence(timeout: 8))
+        XCTAssertTrue(lowest.label.contains("24,50"))
+        XCTAssertTrue(app.links["edition-sales-history"].exists)
+        let condition = app.buttons["edition-price-condition"]
+        if !condition.isHittable { scrollFixtureEditionUp(app) }
+        condition.tap()
+        app.buttons["Near Mint (NM or M-)"].tap()
+        let estimate = app.staticTexts["edition-suggested-price"]
+        XCTAssertTrue(estimate.waitForExistence(timeout: 8))
+        XCTAssertTrue(estimate.label.contains("38,00"))
+        capture(app, name: "Annunci e stima per condizioni")
+        condition.tap()
+        app.buttons["Very Good (VG)"].tap()
+        XCTAssertTrue(app.staticTexts["edition-suggestion-no-grade"].waitForExistence(timeout: 8))
+        XCTAssertTrue(lowest.label.contains("24,50"))
+    }
+
+    func testSpotifyAlbumCandidateRequiresConfirmationToReplaceLink() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-test-removals", "--ui-test-versions", "--ui-test-listening-links",
+                               "--ui-test-spotify-catalog", "--reset-collection-view", "--reset-language",
+                               "-AppleLanguages", "(it)"]
+        app.launch()
+        openFixtureEdition(app)
+        let edit = app.buttons["Modifica collegamento"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 8))
+        if !edit.isHittable { scrollFixtureEditionUp(app) }
+        edit.tap()
+        let search = app.buttons["spotify-search-albums"]
+        XCTAssertTrue(search.waitForExistence(timeout: 8))
+        search.tap()
+        let candidate = app.buttons["spotify-candidate-FixtureSpotifyDeluxe"]
+        XCTAssertTrue(candidate.waitForExistence(timeout: 8))
+        candidate.tap()
+        XCTAssertTrue(app.staticTexts["spotify-variant-different"].waitForExistence(timeout: 8))
+        capture(app, name: "Confronto scaletta Spotify")
+        app.buttons["spotify-connect-album"].tap()
+        let confirm = app.alerts["Sostituire il collegamento Spotify?"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        confirm.buttons["Sostituisci"].tap()
+        XCTAssertTrue(app.links["spotify-linked-fixture-deluxe"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.links["Apri in Apple Music"].exists)
+    }
+
+    private func openFixtureEdition(_ app: XCUIApplication) {
+        let detail = app.descendants(matching: .any)["duo-detail-panel"]
+        let open = app.buttons["Apri edizione"]
+        if !detail.exists {
+            XCTAssertTrue(open.waitForExistence(timeout: 12))
+            open.tap()
+        }
+    }
+
+    private func scrollFixtureEditionUp(_ app: XCUIApplication) {
+        let detail = app.descendants(matching: .any)["duo-detail-panel"]
+        if detail.exists { detail.swipeUp() } else { app.swipeUp() }
+    }
+
     func testShelfSwipeAndEditionReturnToTheSameCover() {
         let app = XCUIApplication()
         app.launchArguments = ["--ui-test-banco", "--ui-test-collection-view", "--reset-collection-view",
@@ -1474,12 +1550,14 @@ final class BancoTests: XCTestCase {
         XCTAssertTrue(position.waitForExistence(timeout: 8))
         XCTAssertEqual(position.label, "Copia 2 di 2")
         openShelfFanIfNeeded(app)
-        let cover = app.buttons["shelf-current-cover"]
-        if !cover.isHittable {
+        let stage = app.descendants(matching: .any)["shelf-scene"]
+        if !stage.isHittable {
             if duoOpen { primary.swipeDown() }
             else { app.swipeDown() }
         }
-        cover.swipeRight(velocity: .fast)
+        let start = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.38, dy: 0.50))
+        let end = stage.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.50))
+        start.press(forDuration: 0.06, thenDragTo: end)
         XCTAssertEqual(position.label, "Copia 1 di 2")
     }
 

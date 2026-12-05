@@ -9,7 +9,6 @@ struct ScaffaleView: View {
 
     @Environment(\.accessibilityReduceMotion) private var riduci
     @GestureState private var gestoAttivo = false
-    @Namespace private var buste
     @State private var anteprima: CGFloat?
     @State private var mostraCopertine = false
 
@@ -58,80 +57,42 @@ struct ScaffaleView: View {
 
     private var scena: some View {
         GeometryReader { geometry in
-            let larghezza = geometry.size.width
-            let altezza = geometry.size.height
-            let lato = min(altezza - 14, larghezza * 0.51, 216)
-            let numeroDorsi = min(dischi.count, max(2, Int(larghezza / 12)))
-            let ampiezzaDorsi = min(larghezza, CGFloat(numeroDorsi) * 28)
-            Group {
-                if aperto {
-                    ventaglio(lato: max(1, lato), larghezza: larghezza)
-                } else {
-                    dorsi(numero: numeroDorsi, ampiezza: ampiezzaDorsi,
-                          larghezza: larghezza, altezza: max(1, altezza - 22))
-                }
+            let spazio = geometry.size
+            let numeroDorsi = min(dischi.count, max(2, min(29, Int(spazio.width / 13))))
+            let ampiezzaDorsi = min(spazio.width, CGFloat(numeroDorsi) * 28)
+            let slotCorrente = campione(per: indice, numero: numeroDorsi)
+            let campioni = (0..<numeroDorsi).map { slot in
+                slot == slotCorrente ? indice : indiceCampione(slot, numero: numeroDorsi)
             }
-            .frame(width: larghezza, height: altezza)
-            .clipped()
-            .contentShape(Rectangle())
-            .highPriorityGesture(MagnifyGesture(minimumScaleDelta: 0.03).onEnded { value in
-                guard dischi.count > 1 else { return }
-                if aperto, value.magnification < 0.88 {
-                    cambiaVista(aperta: false, indice: indice)
-                } else if !aperto, value.magnification > 1.12 {
-                    let x = value.startAnchor.x * larghezza
-                    let i = indiceDorso(x: x, larghezza: larghezza, ampiezza: ampiezzaDorsi, numero: numeroDorsi)
-                    cambiaVista(aperta: true, indice: i)
-                }
-            })
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("shelf-scene")
-        }
-    }
+            let lato = max(1, min(spazio.height - 20, spazio.width * 0.53, 216))
 
-    private func ventaglio(lato: CGFloat, larghezza: CGFloat) -> some View {
-        let centro = riduci ? CGFloat(inPrimoPiano) : posizione
-        let apertura = max(lato * 0.55, larghezza * 0.21)
-        return ZStack {
-            ForEach(max(0, inPrimoPiano - 3)..<min(dischi.count, inPrimoPiano + 4), id: \.self) { i in
-                busta(i, distanza: CGFloat(i) - centro, lato: lato, apertura: apertura)
-                    .matchedGeometryEffect(id: i, in: buste, properties: .frame)
-            }
+            ScenaScaffale(dischi: dischi, posizione: posizione, apertura: aperto ? 1 : 0,
+                          presentaCopertine: aperto, campioni: campioni,
+                          spazio: spazio, lato: lato, ampiezza: ampiezzaDorsi,
+                          riduci: riduci, tocca: toccaBusta)
+                .animation(animazione, value: indice)
+                .accessibilityHidden(!aperto)
+                .overlay {
+                    if !aperto {
+                        esploraDorsi(larghezza: spazio.width, ampiezza: ampiezzaDorsi, numero: numeroDorsi)
+                    }
+                }
+                .clipped()
+                .contentShape(Rectangle())
+                .simultaneousGesture(scorri(passo: max(42, lato * 0.52)), including: aperto ? .all : .subviews)
+                .highPriorityGesture(MagnifyGesture(minimumScaleDelta: 0.03).onEnded { value in
+                    guard dischi.count > 1 else { return }
+                    if aperto, value.magnification < 0.88 {
+                        cambiaVista(aperta: false, indice: indice)
+                    } else if !aperto, value.magnification > 1.12 {
+                        let x = value.startAnchor.x * spazio.width
+                        let i = indiceDorso(x: x, larghezza: spazio.width, ampiezza: ampiezzaDorsi, numero: numeroDorsi)
+                        cambiaVista(aperta: true, indice: i)
+                    }
+                })
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("shelf-scene")
         }
-        .animation(animazione, value: indice)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .simultaneousGesture(scorri(passo: lato * 0.54))
-    }
-
-    private func busta(_ i: Int, distanza: CGFloat, lato: CGFloat, apertura: CGFloat) -> some View {
-        let selezionata = i == inPrimoPiano
-        let profondita = abs(distanza)
-        let direzione: CGFloat = distanza < 0 ? -1 : 1
-        let scala = 1 - min(profondita, 3) * 0.048
-        let daCentro = min(profondita, 1)
-        let spazio = apertura * daCentro + apertura * 0.68 * max(0, profondita - 1)
-        let angolo = Double(direzione * (53 * daCentro + 6 * min(2, max(0, profondita - 1))))
-        return CopertinaScaffale(disco: dischi[i])
-            .frame(width: lato, height: lato)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(inchiostro.opacity(0.20)).frame(width: 2)
-            }
-            .overlay { Rectangle().strokeBorder(inchiostro.opacity(0.17)) }
-            .shadow(color: .black.opacity(0.14), radius: 5, x: 1, y: 3)
-            .contentShape(Rectangle())
-            .onTapGesture { toccaBusta(i) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(dischi[i].title))
-            .accessibilityAddTraits(selezionata ? [.isButton, .isSelected] : .isButton)
-            .accessibilityHint(selezionata ? "Apre i dettagli dell’edizione" : "Centra la copertina")
-            .accessibilityIdentifier(selezionata ? "shelf-current-cover" : "shelf-cover-\(i)")
-            .accessibilityAction { toccaBusta(i) }
-            .accessibilityHidden(profondita > 2)
-            .scaleEffect(scala)
-            .rotation3DEffect(.degrees(riduci ? 0 : -angolo), axis: (x: 0, y: 1, z: 0), perspective: 0.45)
-            .offset(x: direzione * spazio)
-            .zIndex(-Double(profondita))
     }
 
     private func toccaBusta(_ i: Int) {
@@ -139,41 +100,25 @@ struct ScaffaleView: View {
         if i == indice { apri() } else { centra(CGFloat(i)) }
     }
 
-    private func dorsi(numero: Int, ampiezza: CGFloat, larghezza: CGFloat, altezza: CGFloat) -> some View {
-        let selezionato = campione(per: inPrimoPiano, numero: numero)
-        let confermato = campione(per: indice, numero: numero)
-        let margine: CGFloat = 1
-        let larghezzaMedia = max(1, (ampiezza - CGFloat(numero - 1) * margine) / CGFloat(numero))
-
-        return HStack(alignment: .bottom, spacing: margine) {
-            ForEach(0..<numero, id: \.self) { campione in
-                let i = campione == confermato ? indice : indiceCampione(campione, numero: numero)
-                let attivo = campione == selezionato
-                DorsoScaffale(disco: dischi[i])
-                    .frame(width: larghezzaMedia, height: altezza - (attivo ? 0 : 4))
-                    .overlay { Rectangle().strokeBorder(ciliegia, lineWidth: attivo ? 2 : 0) }
-                    .matchedGeometryEffect(id: i, in: buste, properties: .frame)
-                    .offset(y: attivo ? -3 : 0)
+    private func esploraDorsi(larghezza: CGFloat, ampiezza: CGFloat, numero: Int) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .simultaneousGesture(scorriDorsi(larghezza: larghezza, ampiezza: ampiezza))
+            .simultaneousGesture(SpatialTapGesture().onEnded { value in
+                let i = indiceDorso(x: value.location.x, larghezza: larghezza, ampiezza: ampiezza, numero: numero)
+                cambiaVista(aperta: true, indice: i)
+            })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Scorri la collezione")
+            .accessibilityValue(Text("Copia \(inPrimoPiano + 1) di \(dischi.count)"))
+            .accessibilityIdentifier("shelf-spines")
+            .accessibilityAdjustableAction { direzione in
+                switch direzione {
+                case .increment: centra(CGFloat(indice + 1))
+                case .decrement: centra(CGFloat(indice - 1))
+                @unknown default: break
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .contentShape(Rectangle())
-        .simultaneousGesture(scorriDorsi(larghezza: larghezza, ampiezza: ampiezza))
-        .simultaneousGesture(SpatialTapGesture().onEnded { value in
-            let i = indiceDorso(x: value.location.x, larghezza: larghezza, ampiezza: ampiezza, numero: numero)
-            cambiaVista(aperta: true, indice: i)
-        })
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Scorri la collezione")
-        .accessibilityValue(Text("Copia \(inPrimoPiano + 1) di \(dischi.count)"))
-        .accessibilityIdentifier("shelf-spines")
-        .accessibilityAdjustableAction { direzione in
-            switch direzione {
-            case .increment: centra(CGFloat(indice + 1))
-            case .decrement: centra(CGFloat(indice - 1))
-            @unknown default: break
-            }
-        }
     }
 
     private func scorri(passo: CGFloat) -> some Gesture {
@@ -238,8 +183,164 @@ struct ScaffaleView: View {
     }
 
     private func cambiaVista(aperta: Bool, indice: Int) {
-        centra(CGFloat(indice))
-        withAnimation(animazione) { mostraCopertine = aperta }
+        withAnimation(animazione) {
+            centra(CGFloat(indice))
+            mostraCopertine = aperta
+        }
+    }
+}
+
+private struct ScenaScaffale: View, Animatable {
+    let dischi: [Disco]
+    var posizione: CGFloat
+    var apertura: CGFloat
+    let presentaCopertine: Bool
+    let campioni: [Int]
+    let spazio: CGSize
+    let lato: CGFloat
+    let ampiezza: CGFloat
+    let riduci: Bool
+    let tocca: (Int) -> Void
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(posizione, apertura) }
+        set {
+            posizione = newValue.first
+            apertura = newValue.second
+        }
+    }
+
+    private var indice: Int { Int(posizione.rounded()).clamped(to: 0...max(0, dischi.count - 1)) }
+    private var visibili: [Int] {
+        let vicini = max(0, indice - 4)..<min(dischi.count, indice + 5)
+        return Array(Set(campioni).union(vicini)).sorted()
+    }
+
+    var body: some View {
+        ZStack {
+            ForEach(visibili, id: \.self) { i in
+                let delta = CGFloat(i) - posizione
+                let slot = campioni.firstIndex(of: i)
+                let proiezione = proietta(i: i, delta: delta, slot: slot)
+                busta(i, delta: delta, slot: slot, proiezione: proiezione)
+                    .zIndex(proiezione.ordine)
+            }
+        }
+        .frame(width: spazio.width, height: spazio.height)
+    }
+
+    private func busta(_ i: Int, delta: CGFloat, slot: Int?, proiezione: PosizioneBusta) -> some View {
+        let vicina = abs(delta) < 4.5
+        let selezionata = i == indice
+        let puoScegliere = presentaCopertine && abs(delta) <= 2.5
+        let larghezzaDorso = max(1, ampiezza / CGFloat(max(1, campioni.count)) - 1)
+        let focusDorso = slot == slotSelezionato
+        return ZStack {
+            if let slot, proiezione.dorso > 0.01 {
+                DorsoScaffale(disco: dischi[i])
+                    .frame(width: larghezzaDorso, height: lato - CGFloat(slot % 3))
+                    .overlay {
+                        if focusDorso {
+                            Rectangle().strokeBorder(ciliegia, lineWidth: 1.5)
+                        }
+                    }
+                    .opacity(proiezione.dorso)
+            }
+            if vicina, presentaCopertine || apertura > 0.01 {
+                CopertinaScaffale(disco: dischi[i])
+                    .frame(width: lato, height: lato)
+                    .overlay { Rectangle().strokeBorder(inchiostro.opacity(0.20)) }
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(inchiostro.opacity(0.23)).frame(width: 2)
+                    }
+                    .shadow(color: .black.opacity(0.15), radius: 5, x: 1, y: 3)
+                    .contentShape(Rectangle())
+                    .onTapGesture { tocca(i) }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(dischi[i].title))
+                    .accessibilityAddTraits(selezionata ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityHint(selezionata ? "Apre i dettagli dell’edizione" : "Centra la copertina")
+                    .accessibilityIdentifier(selezionata ? "shelf-current-cover" : "shelf-cover-\(i)")
+                    .accessibilityAction { tocca(i) }
+                    .accessibilityHidden(!puoScegliere)
+                    .allowsHitTesting(puoScegliere)
+                    .rotation3DEffect(.radians(proiezione.rotazione), axis: (x: 0, y: 1, z: 0),
+                                      anchor: proiezione.cerniera, perspective: 0.19)
+                    .opacity(proiezione.copertina)
+            }
+        }
+        .frame(width: lato, height: lato)
+        .scaleEffect(proiezione.scala)
+        .offset(x: proiezione.x, y: proiezione.y)
+    }
+
+    private var slotSelezionato: Int {
+        let frazione = posizione / CGFloat(max(1, dischi.count - 1))
+        return Int((frazione * CGFloat(max(0, campioni.count - 1))).rounded())
+    }
+
+    private func proietta(i: Int, delta: CGFloat, slot: Int?) -> PosizioneBusta {
+        let ampiezzaVisibile = max(1, ampiezza - ampiezza / CGFloat(max(1, campioni.count)))
+        let arcoCompatto = CGFloat.pi * 0.35
+        let frazione = CGFloat(slot ?? slotVicino(a: i)) / CGFloat(max(1, campioni.count - 1))
+        let angoloChiuso = asin((frazione * 2 - 1) * sin(arcoCompatto))
+        let camera = max(1, spazio.width * 1.50)
+        let semilarghezza = ampiezzaVisibile / 2
+        let raggioChiuso = semilarghezza / (sin(arcoCompatto) - semilarghezza * (1 - cos(arcoCompatto)) / camera)
+        let raggioAperto = max(1, spazio.width * 0.57)
+        let passo = min(0.53, lato * 0.62 / raggioAperto)
+        let angoloAperto = (delta * passo).clamped(to: -1.50...1.50)
+        let p = apertura.clamped(to: 0...1)
+        let arco = angoloChiuso + (angoloAperto - angoloChiuso) * p
+        let raggio = raggioChiuso + (raggioAperto - raggioChiuso) * p
+        let profondita = raggio * (1 - cos(arco))
+        let scala = 1 / (1 + profondita / camera)
+        let verso: CGFloat = delta < 0 ? 1 : -1
+        let angoloFaccia = verso * (min(1, abs(delta)) * 0.93 + min(2, max(0, abs(delta) - 1)) * 0.10)
+        let piega = verso * CGFloat.pi / 2
+        let rotazione = piega + (angoloFaccia - piega) * p
+        let pesoDorsi = slot == nil ? 0 : max(0, 1 - p * 1.85)
+        let pesoFacce = min(1, p * 2.3) * min(1, max(0, 4 - abs(delta)))
+
+        if riduci {
+            let x = p == 0 ? (frazione - 0.5) * ampiezzaVisibile : delta * lato * 0.50
+            return PosizioneBusta(x: x, y: 0, scala: 1, rotazione: 0, cerniera: .center,
+                                  ordine: -Double(abs(delta)), dorso: pesoDorsi, copertina: pesoFacce)
+        }
+
+        // Every sleeve uses the same cylindrical axis. Moving around it changes
+        // horizontal position, camera distance and apparent height together.
+        let prima = min(3, posizione)
+        let dopo = min(3, max(0, CGFloat(dischi.count - 1) - posizione))
+        let centro = (prima - dopo) / 3 * min(spazio.width * 0.16, lato * 0.43)
+        let x = sin(arco) * raggio * scala + centro * p
+        let y = -profondita * 0.16 * scala
+        let cerniera = UnitPoint(x: 0.5 - delta.clamped(to: -1...1) * 0.38, y: 0.5)
+        return PosizioneBusta(x: x, y: y, scala: scala, rotazione: Double(rotazione),
+                              cerniera: cerniera, ordine: -Double(profondita) - Double(abs(delta)) * 0.01,
+                              dorso: pesoDorsi, copertina: pesoFacce)
+    }
+
+    private func slotVicino(a i: Int) -> Int {
+        let frazione = CGFloat(i) / CGFloat(max(1, dischi.count - 1))
+        return Int((frazione * CGFloat(max(0, campioni.count - 1))).rounded())
+    }
+}
+
+private struct PosizioneBusta {
+    let x: CGFloat
+    let y: CGFloat
+    let scala: CGFloat
+    let rotazione: Double
+    let cerniera: UnitPoint
+    let ordine: Double
+    let dorso: CGFloat
+    let copertina: CGFloat
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }
 

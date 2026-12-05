@@ -6,12 +6,20 @@
     <string>$(DISCOGS_CONSUMER_KEY)</string>
     <key>DiscogsConsumerSecret</key>
     <string>$(DISCOGS_CONSUMER_SECRET)</string>
+    <key>SpotifyClientID</key>
+    <string>$(SPOTIFY_CLIENT_ID)</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
             <key>CFBundleURLSchemes</key>
             <array>
                 <string>vinilea1</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>it.vinilea1.spotify</string>
             </array>
         </dict>
     </array>

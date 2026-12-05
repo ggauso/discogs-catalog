@@ -72,7 +72,8 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return DiscogsClient(oauth: oauth, credentials: credentials)
     }
 
-    private func authenticated<T>(_ operation: (DiscogsClient) async throws -> T) async throws -> T {
+    private func authenticated<T>(invalidateUnauthorized: Bool = true,
+                                  _ operation: (DiscogsClient) async throws -> T) async throws -> T {
         guard let credentials, let oauth else { throw DiscogsClient.Failure.invalidResponse }
         let attempt = generation
         do {
@@ -80,7 +81,7 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
             guard attempt == generation else { throw CancellationError() }
             return value
         } catch {
-            if attempt == generation { _ = sessionWasRevoked(error) }
+            if invalidateUnauthorized, attempt == generation { _ = sessionWasRevoked(error) }
             throw error
         }
     }
@@ -469,6 +470,25 @@ final class DiscogsSession: NSObject, ObservableObject, ASWebAuthenticationPrese
         return Dictionary(response.folders.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
+    func collectionValue() async throws -> DiscogsClient.CollectionValue {
+        guard let identity else { throw DiscogsClient.Failure.invalidResponse }
+        return try await authenticated(invalidateUnauthorized: false) {
+            try await $0.collectionValue(username: identity.username)
+        }
+    }
+
+    func marketplaceStats(releaseID: Int) async throws -> DiscogsClient.MarketplaceStats {
+        try await authenticated(invalidateUnauthorized: false) {
+            try await $0.marketplaceStats(releaseID: releaseID)
+        }
+    }
+
+    func priceSuggestions(releaseID: Int) async throws -> [String: DiscogsClient.MarketplacePrice?] {
+        try await authenticated(invalidateUnauthorized: false) {
+            try await $0.priceSuggestions(releaseID: releaseID)
+        }
+    }
+
     func fieldNames() async throws -> [Int: String] {
         guard let identity else { throw DiscogsClient.Failure.invalidResponse }
         let response = try await authenticated { try await $0.collectionFields(username: identity.username) }
@@ -666,7 +686,7 @@ struct DiscogsRoot: View {
                         .modifier(VisibilitaBarraSistema())
                         .tabItem { Label("Wishlist", systemImage: Sezione.wishlist.icon) }.tag(Sezione.wishlist)
                     ProfileView(account: identity.id, username: identity.username, avatar: session.profile?.avatar_url,
-                                count: session.copies.count, wants: session.wantedIDs?.count,
+                                count: session.copies.count, wants: session.wantedIDs?.count, valueSession: session,
                                 incomplete: session.incomplete, loading: session.loading,
                                 refresh: { Task { await session.refresh(); await session.refreshWants() } },
                                 openCollection: { section = .collezione }, openWishlist: { section = .wishlist },
@@ -962,11 +982,12 @@ struct NavigazioneAdattiva: ViewModifier {
                 let divisione = divisione(per: geometry)
                 let impilati = divisione?.asse == .vertical
                 let altezzaBarra = divisione.map { geometry.frame(in: .global).maxY - $0.centro }
+                let margineBarra = impilati && selection != .profilo ? 0 : larghezzaNavigazioneLaterale
                 ZStack(alignment: .bottomTrailing) {
                     content
                         .environment(\.navigazioneLaterale, true)
                         .environment(\.divisioneDuo, divisione)
-                        .padding(.trailing, impilati ? 0 : larghezzaNavigazioneLaterale)
+                        .padding(.trailing, margineBarra)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     BarraLaterale(selection: $selection)
                         .frame(height: impilati ? max(0, altezzaBarra ?? 0) : geometry.size.height)
@@ -1589,6 +1610,7 @@ struct ProfileView: View {
     let avatar: String?
     let count: Int
     let wants: Int?
+    let valueSession: DiscogsSession?
     let incomplete: Bool
     let loading: Bool
     let refresh: () -> Void
@@ -1603,10 +1625,12 @@ struct ProfileView: View {
     @State private var showingServices = false
     @State private var showingCollectionViews = false
 
-    init(account: Int, username: String, avatar: String?, count: Int, wants: Int?, incomplete: Bool, loading: Bool,
+    init(account: Int, username: String, avatar: String?, count: Int, wants: Int?,
+         valueSession: DiscogsSession? = nil, incomplete: Bool, loading: Bool,
          refresh: @escaping () -> Void, openCollection: @escaping () -> Void, openWishlist: @escaping () -> Void,
          switchAccount: @escaping () -> Void, signOut: @escaping () -> Void) {
         self.account = account; self.username = username; self.avatar = avatar; self.count = count; self.wants = wants
+        self.valueSession = valueSession
         self.incomplete = incomplete; self.loading = loading; self.refresh = refresh
         self.openCollection = openCollection; self.openWishlist = openWishlist
         self.switchAccount = switchAccount; self.signOut = signOut
@@ -1642,6 +1666,13 @@ struct ProfileView: View {
                 }.padding(.vertical, 28)
                 Divider()
                 profileRow("Collezione", value: loading || incomplete ? nil : countText(count, singular: " copia", plural: " copie"), action: openCollection)
+                if let valueSession, loading || incomplete || count > 0 {
+                    Divider()
+                    ValoreCollezioneView(session: valueSession, sincronizzazioneInCorso: loading,
+                                         url: URL(string: "https://www.discogs.com")!
+                                            .appendingPathComponent("user").appendingPathComponent(username)
+                                            .appendingPathComponent("collection"))
+                }
                 Divider()
                 profileRow("Wishlist", value: wants.map { countText($0, singular: " edizione", plural: " edizioni") }, action: openWishlist)
                 Text("Preferenze").font(.system(.title2, design: .serif)).padding(.top, 28).padding(.bottom, 16)
@@ -1756,6 +1787,324 @@ struct ProfileView: View {
     }
 }
 
+private enum LetturaValore<Dato> {
+    case caricamento
+    case disponibile(Dato)
+    case nonDisponibile
+    case errore
+}
+
+@MainActor
+private func aggiornaValore<Dato>(
+    leggi: () async throws -> Dato,
+    mostra: (LetturaValore<Dato>) -> Void
+) async {
+    mostra(.caricamento)
+    while !Task.isCancelled {
+        do {
+            let dato = try await leggi()
+            try Task.checkCancellation()
+            mostra(.disponibile(dato))
+            try await Task.sleep(for: .seconds(30 * 60))
+        } catch is CancellationError {
+            return
+        } catch let errore as DiscogsClient.Failure {
+            guard !Task.isCancelled else { return }
+            if case .http(let status, _) = errore, [401, 403, 404].contains(status) {
+                mostra(.nonDisponibile)
+            } else {
+                mostra(.errore)
+            }
+            return
+        } catch {
+            guard !Task.isCancelled else { return }
+            mostra(.errore)
+            return
+        }
+    }
+}
+
+private struct ValoreCollezioneView: View {
+    let session: DiscogsSession
+    let sincronizzazioneInCorso: Bool
+    let url: URL
+
+    @Environment(\.scenePhase) private var scena
+    @State private var stato: LetturaValore<DiscogsClient.CollectionValue> = .caricamento
+    @State private var tentativo = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Valore stimato della collezione").font(.headline)
+            switch stato {
+            case .caricamento:
+                ProgressView("Caricamento della stima…").tint(ciliegia)
+            case .disponibile(let valore) where !valore.isEmpty:
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) { importi(valore) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 8) { importi(valore) }
+                }
+                Text("La stima esclude le stampe senza storico di vendita.")
+                    .font(.footnote).foregroundStyle(secondario)
+                fonte
+            case .nonDisponibile, .disponibile:
+                Text("Stima della collezione non disponibile su Discogs.")
+                    .font(.subheadline).foregroundStyle(secondario)
+                fonte
+            case .errore:
+                AvvisoValoreView(messaggio: "Impossibile caricare il valore della collezione.",
+                                identificatore: "collection-value-retry") {
+                    tentativo += 1
+                }
+            }
+        }
+        .padding(.vertical, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("collection-value-section")
+        .task(id: [scena == .active ? 1 : 0, sincronizzazioneInCorso ? 1 : 0, tentativo]) {
+            guard scena == .active else { return }
+            guard !sincronizzazioneInCorso else {
+                stato = .caricamento
+                return
+            }
+            await aggiornaValore(leggi: { try await session.collectionValue() }) { stato = $0 }
+        }
+    }
+
+    @ViewBuilder private func importi(_ valore: DiscogsClient.CollectionValue) -> some View {
+        cifra("Minimo", valore.minimum, id: "collection-value-minimum")
+        cifra("Mediana", valore.median, id: "collection-value-median")
+        cifra("Massimo", valore.maximum, id: "collection-value-maximum")
+    }
+
+    private func cifra(_ etichetta: LocalizedStringKey, _ valore: String?, id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(etichetta).font(.caption).foregroundStyle(secondario)
+            Text(valore ?? "—")
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .accessibilityIdentifier(id)
+        }
+    }
+
+    private var fonte: some View {
+        Link("Data provided by Discogs.", destination: url)
+            .font(.caption).underline().foregroundStyle(secondario)
+    }
+}
+
+struct ValoreEdizioneView: View {
+    let releaseID: Int
+    let session: DiscogsSession
+    let releaseURL: URL
+    var copyID: Int? = nil
+
+    private struct Edizione: Hashable {
+        let account: Int?
+        let release: Int
+        let copia: Int?
+    }
+
+    var body: some View {
+        ValoreEdizioneContent(releaseID: releaseID, session: session, releaseURL: releaseURL)
+            .id(Edizione(account: session.identity?.id, release: releaseID, copia: copyID))
+    }
+}
+
+private struct ValoreEdizioneContent: View {
+    let releaseID: Int
+    let session: DiscogsSession
+    let releaseURL: URL
+
+    private enum Condizione: String, CaseIterable {
+        case mint = "Mint (M)"
+        case nearMint = "Near Mint (NM or M-)"
+        case veryGoodPlus = "Very Good Plus (VG+)"
+        case veryGood = "Very Good (VG)"
+        case goodPlus = "Good Plus (G+)"
+        case good = "Good (G)"
+        case fair = "Fair (F)"
+        case poor = "Poor (P)"
+    }
+
+    @Environment(\.scenePhase) private var scena
+    @State private var mercato: LetturaValore<DiscogsClient.MarketplaceStats> = .caricamento
+    @State private var stime: LetturaValore<[String: DiscogsClient.MarketplacePrice?]> = .caricamento
+    @State private var condizione: Condizione?
+    @State private var tentativoMercato = 0
+    @State private var tentativoStima = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Valore della stampa").font(.headline)
+            prezzoAnnunci
+            menuCondizione
+            if let condizione {
+                stima(condizione)
+                    .task(id: [scena == .active ? 1 : 0, tentativoStima]) {
+                        guard scena == .active else { return }
+                        await aggiornaValore(leggi: { try await session.priceSuggestions(releaseID: releaseID) }) {
+                            stime = $0
+                        }
+                    }
+            }
+            Link(destination: URL(string: "https://www.discogs.com/sell/history/\(releaseID)")!) {
+                Label("Storico vendite su Discogs", systemImage: "arrow.up.right")
+                    .font(.subheadline).foregroundStyle(ciliegia)
+                    .frame(minHeight: 44)
+            }
+            .accessibilityIdentifier("edition-sales-history")
+            Link("Data provided by Discogs.", destination: releaseURL)
+                .font(.caption).underline().foregroundStyle(secondario)
+        }
+        .padding(.vertical, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("edition-value-section")
+        .task(id: [scena == .active ? 1 : 0, tentativoMercato]) {
+            guard scena == .active else { return }
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            await aggiornaValore(leggi: { try await session.marketplaceStats(releaseID: releaseID) }) {
+                mercato = $0
+            }
+        }
+    }
+
+    @ViewBuilder private var prezzoAnnunci: some View {
+        switch mercato {
+        case .caricamento:
+            ProgressView("Caricamento dei prezzi…").tint(ciliegia)
+        case .disponibile(let dati):
+            if dati.blocked_from_sale == true {
+                Text("Vendita bloccata su Discogs.").font(.subheadline).foregroundStyle(secondario)
+            } else if dati.num_for_sale == 0 || (dati.num_for_sale == nil && dati.lowest_price == nil) {
+                Text("Nessun annuncio attivo su Discogs.").font(.subheadline).foregroundStyle(secondario)
+                    .accessibilityIdentifier("edition-market-empty")
+            } else if let prezzo = dati.lowest_price, prezzo.isUsable {
+                rigaPrezzo("Annunci da", prezzo: prezzo, id: "edition-market-lowest")
+            } else {
+                prezziNonDisponibili
+            }
+        case .nonDisponibile:
+            prezziNonDisponibili
+        case .errore:
+            AvvisoValoreView(messaggio: "Impossibile caricare i prezzi degli annunci.",
+                            identificatore: "edition-market-retry") {
+                tentativoMercato += 1
+            }
+        }
+    }
+
+    private var menuCondizione: some View {
+        Menu {
+            ForEach(Condizione.allCases, id: \.self) { scelta in
+                Button {
+                    condizione = scelta
+                } label: {
+                    if scelta == condizione {
+                        Label(scelta.rawValue, systemImage: "checkmark")
+                    } else {
+                        Text(scelta.rawValue)
+                    }
+                }
+            }
+        } label: {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("Condizioni del supporto").fixedSize()
+                    Spacer(minLength: 4)
+                    etichettaCondizione.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Condizioni del supporto")
+                    etichettaCondizione
+                }
+            }
+            .font(.subheadline).frame(minHeight: 44)
+            .contentShape(Rectangle())
+            .foregroundStyle(ciliegia)
+        }
+        .accessibilityIdentifier("edition-price-condition")
+    }
+
+    private var etichettaCondizione: some View {
+        HStack(spacing: 5) {
+            if let condizione {
+                Text(condizione.rawValue)
+            } else {
+                Text("Scegli per la stima")
+            }
+            Image(systemName: "chevron.up.chevron.down").font(.caption)
+        }
+    }
+
+    @ViewBuilder private func stima(_ condizione: Condizione) -> some View {
+        switch stime {
+        case .caricamento:
+            ProgressView("Caricamento della stima…").tint(ciliegia)
+        case .disponibile(let suggerimenti):
+            if let prezzo = suggerimenti[condizione.rawValue] ?? nil, prezzo.isUsable {
+                rigaPrezzo("Prezzo suggerito da Discogs", prezzo: prezzo, id: "edition-suggested-price")
+            } else {
+                Text("Nessuna stima per queste condizioni.")
+                    .font(.subheadline).foregroundStyle(secondario)
+                    .accessibilityIdentifier("edition-suggestion-no-grade")
+            }
+        case .nonDisponibile:
+            Text("Stima non disponibile per questo account Discogs.")
+                .font(.subheadline).foregroundStyle(secondario)
+                .accessibilityIdentifier("edition-suggestion-unavailable")
+        case .errore:
+            AvvisoValoreView(messaggio: "Impossibile caricare la stima per condizione.",
+                            identificatore: "edition-suggestion-retry") {
+                tentativoStima += 1
+            }
+        }
+    }
+
+    private var prezziNonDisponibili: some View {
+        Text("Prezzi degli annunci non disponibili su Discogs.")
+            .font(.subheadline).foregroundStyle(secondario)
+            .accessibilityIdentifier("edition-market-unavailable")
+    }
+
+    private func rigaPrezzo(_ titolo: LocalizedStringKey, prezzo: DiscogsClient.MarketplacePrice, id: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(titolo).fixedSize()
+                Spacer(minLength: 4)
+                importo(prezzo, id: id).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(titolo)
+                importo(prezzo, id: id)
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private func importo(_ prezzo: DiscogsClient.MarketplacePrice, id: String) -> some View {
+        Text(prezzo.value, format: .currency(code: prezzo.currency))
+            .fontWeight(.semibold).monospacedDigit()
+            .accessibilityIdentifier(id)
+    }
+}
+
+private struct AvvisoValoreView: View {
+    let messaggio: LocalizedStringKey
+    let identificatore: String
+    let riprova: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(messaggio).font(.subheadline).foregroundStyle(secondario)
+            Button("Riprova", action: riprova)
+                .tint(ciliegia)
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityIdentifier(identificatore)
+        }
+    }
+}
+
 #if DEBUG
 struct AccountReadRaceFixture: View {
     @StateObject private var session = DiscogsSession()
@@ -1814,6 +2163,8 @@ private final class DiscogsRemovalFixture: URLProtocol {
     private static var failedWantRemoval = false
     private static var failedIdentityOnce = false
     private static var failedSecondCollectionPage = false
+    private static var failedMarketRead = false
+    private static var failedCollectionValueRead = false
     private static var pendingWants: [String: DiscogsRemovalFixture] = [:]
     private static var pendingSearch: DiscogsRemovalFixture?
 
@@ -1938,9 +2289,14 @@ private final class DiscogsRemovalFixture: URLProtocol {
         case ("GET", "/users/fixture_b/wants"):
             body = ["pagination": ["page": 1, "pages": 1, "items": 0], "wants": []]
         case ("GET", "/database/search"):
-            body = ["pagination": ["page": 1, "pages": 1, "items": 1], "results": [[
+            var risultati: [[String: Any]] = [[
                 "id": 42, "title": "Kenny Burrell - Midnight Blue", "year": "1963",
-                "format": ["Vinyl"], "catno": "BLP 4123", "cover_image": ""]]]
+                "format": ["Vinyl"], "catno": "BLP 4123", "cover_image": ""]]
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-market-other-edition") {
+                risultati.append(["id": 43, "title": "Kenny Burrell - Midnight Blue", "year": "1966",
+                                   "format": ["Vinyl"], "catno": "BST 84123", "cover_image": ""])
+            }
+            body = ["pagination": ["page": 1, "pages": 1, "items": risultati.count], "results": risultati]
         case ("GET", "/users/fixture/collection/releases/42"):
             body = ["pagination": pagination, "releases": Self.instances.map { instance in
                 ["id": 42, "instance_id": instance, "folder_id": 1, "basic_information": info] as [String: Any]
@@ -1962,8 +2318,41 @@ private final class DiscogsRemovalFixture: URLProtocol {
             body = ["folders": [["id": 1, "name": "Casa"], ["id": 2, "name": "Studio"]]]
         case ("GET", "/users/fixture/collection/fields"):
             body = ["fields": [["id": 1, "name": "Note"]]]
+        case ("GET", "/users/fixture/collection/value") where ProcessInfo.processInfo.arguments.contains("--ui-test-market-values"):
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-market-error"), !Self.failedCollectionValueRead {
+                Self.failedCollectionValueRead = true
+                status = 503
+            } else {
+                body = ["minimum": "€24.00", "median": "€48.00", "maximum": "€76.00"]
+            }
+        case ("GET", "/marketplace/stats/42") where ProcessInfo.processInfo.arguments.contains("--ui-test-market-values"):
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-market-error"), !Self.failedMarketRead {
+                Self.failedMarketRead = true
+                status = 503
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-test-market-no-listings") {
+                body = ["lowest_price": NSNull(), "num_for_sale": NSNull(), "blocked_from_sale": false]
+            } else {
+                body = ["lowest_price": ["value": 24.50, "currency": "EUR"],
+                        "num_for_sale": 3, "blocked_from_sale": false]
+            }
+        case ("GET", "/marketplace/price_suggestions/42") where ProcessInfo.processInfo.arguments.contains("--ui-test-market-values"):
+            if ProcessInfo.processInfo.arguments.contains("--ui-test-market-no-suggestions") {
+                status = 401
+            } else {
+                body = ["Near Mint (NM or M-)": ["value": 38.00, "currency": "EUR"],
+                        "Very Good Plus (VG+)": ["value": 28.75, "currency": "EUR"],
+                        "Very Good (VG)": NSNull()]
+            }
+        case ("GET", "/marketplace/stats/43") where ProcessInfo.processInfo.arguments.contains("--ui-test-market-other-edition"):
+            body = ["lowest_price": ["value": 11.00, "currency": "USD"],
+                    "num_for_sale": 5, "blocked_from_sale": false]
         case ("GET", "/releases/42"):
             body = ["id": 42, "title": fixtureTitle, "artists": [["name": "Kenny Burrell"]],
+                    "tracklist": [["position": "A1", "title": "Chitlins Con Carne"]]]
+        case ("GET", "/releases/43") where ProcessInfo.processInfo.arguments.contains("--ui-test-market-other-edition"):
+            body = ["id": 43, "title": fixtureTitle, "artists": [["name": "Kenny Burrell"]], "year": 1966,
+                    "formats": [["name": "Vinyl", "descriptions": ["LP", "Stereo"]]],
+                    "labels": [["name": "Blue Note", "catno": "BST 84123"]],
                     "tracklist": [["position": "A1", "title": "Chitlins Con Carne"]]]
         case ("GET", "/users/fixture/wants"):
             if ProcessInfo.processInfo.arguments.contains("--ui-test-revoked-wants") { status = 401 }

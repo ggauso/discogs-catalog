@@ -1,6 +1,6 @@
 # Vinile A1
 
-Vinile A1 is an iPhone app for browsing a personal record collection. In **Profile → Collection view**, choose one of three 3D jukeboxes (**Banco A1**, **Console**, or **Sintonico**) or browse covers on the **Shelf**. Drag across the spines to move through the collection, then tap a spine to fan out the nearby sleeves. Tap the centered sleeve to see that copy’s edition, tracklist, and listening links. The app saves the view on this device for each Discogs account. On classic iPhones the app stays in portrait.
+Vinile A1 is an iPhone app for browsing a personal record collection. In **Profile → Collection view**, choose one of three 3D jukeboxes (**Banco A1**, **Console**, or **Sintonico**) or browse covers on the **Shelf**. Drag across the spines to move through the collection, then tap a spine to rotate nearby sleeves into view. Tap the selected sleeve to see that copy’s edition, tracklist, prices, and listening links. The app saves the view on this device for each Discogs account. On classic iPhones the app stays in portrait.
 
 ## Run the development build
 
@@ -12,7 +12,11 @@ The app signs in to Discogs using OAuth and loads the account’s collection. Th
 
 For simulator builds, leave code signing enabled. Disabling signing can prevent the simulator Keychain from saving the Discogs session after authorization. The development build includes the application credentials in its bundle. Decide how to protect the consumer secret before distributing the app.
 
-Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The tests use isolated catalog fixtures to exercise the Banco, cabinet preferences, shelf gestures, and return from edition details to the same copy.
+Press **⌘U** to run the [UI tests](VinileA1UITests/BancoTests.swift). The tests use isolated catalog fixtures for browsing, edition prices, and linking an album from Spotify search.
+
+## Spotify search
+
+For in-app album search, set `SPOTIFY_CLIENT_ID` in the local `Discogs.env` file. In the Spotify developer dashboard, enable iOS and Web API for the app and register `it.vinilea1.spotify://callback/spotify` with bundle identifier `it.vinilea1.banco.prototipo`. Search uses OAuth with PKCE and a public client ID. Development-mode users must be authorized in Spotify's dashboard. With no client ID, the listening form opens a prefilled search in Spotify and accepts a shared album or playlist link.
 
 ## Roadmap
 
@@ -22,7 +26,8 @@ Press **⌘U** to run the [UI test](VinileA1UITests/BancoTests.swift). The tests
 | Discogs account and collection | OAuth sign-in, session restoration, collection browsing and release details are implemented. A real account with 43 copies has been exercised. Offline restoration and revoked sessions were tested with simulated responses. | Verify account switching, private collections, interrupted multi-page sync, real-service error recovery and credential protection before release. |
 | Collection view and copy details | The profile offers three interactive 3D cabinets and a cover shelf with direct access to edition details. All views share the collection selection, search, tracklists, copy notes, and listening links. | Verify the new views on physical devices with VoiceOver and a live Discogs account. |
 | Discovery and wishlist | Catalog search and version comparison support pagination; copy and wishlist additions and removals are implemented. Two copies were added and found in the Banco with a real account; wish additions and removals were tested with simulated data. | Verify wish additions and uncertain outcomes with real services, complete the visual review, and implement recovery from interrupted wishlist purchases. |
-| Listening | Manual Apple Music and Spotify links can be stored locally by account and release; Profile stores a preferred service per account. | Verify the complete link flow, account isolation and continuity after a wishlist purchase. |
+| Listening | Apple Music and Spotify links are stored by account and release. A configured Spotify search lets the user compare tracklists and approve an album before saving. | Verify Spotify authorization and linking with a live account, account isolation and continuity after a wishlist purchase. |
+| Discogs values | Profile shows the collection estimate. Edition details show the lowest active asking price, a suggested price by media condition when available, and a link to sales history. | Verify the pricing endpoints with live accounts and confirm Discogs data terms before distribution. |
 | Appearance and later features | Light and dark appearances can be selected in Profile and the choice persists on the device. | Complete the visual and accessibility review; add barcode scanning and streaming suggestions; assess advanced copy editing and browsing. |
 
 Advanced copy editing, folder management, and browsing artist discographies or label catalogs are under consideration.

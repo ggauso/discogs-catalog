@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 struct DettaglioView: View {
@@ -183,6 +184,11 @@ struct DettaglioView: View {
                     .padding(.vertical, 16)
                     Divider()
                 }
+                if !demo, session.identity != nil {
+                    ValoreEdizioneView(releaseID: disco.id, session: session, releaseURL: disco.url,
+                                      copyID: disco.instanceID)
+                    Divider()
+                }
                 Text("Scaletta")
                     .font(.system(.title2, design: .serif))
                     .padding(.top, 24)
@@ -225,6 +231,9 @@ struct DettaglioView: View {
                                 Link("Apri in \(service)", destination: url)
                                     .buttonStyle(AzioneRicercaStyle(primary: false))
                                     .padding(.top, 12)
+                                    #if DEBUG
+                                    .accessibilityIdentifier(identificatoreAscoltoDiProva(url))
+                                    #endif
                             }
                         }
                         if listeningURLs.count > 1, preferredService != "ask", listeningURLs[preferredService] != nil {
@@ -272,7 +281,10 @@ struct DettaglioView: View {
         }
         .fullScreenCover(isPresented: $showingListening, onDismiss: refreshListening) {
             if let account = session.identity?.id {
-                CollegaAscoltoView(account: account, release: disco.id)
+                CollegaAscoltoView(account: account, release: disco.id,
+                                   title: displayedDisco.title,
+                                   artist: release?.artists?.first?.name ?? displayedDisco.artist,
+                                   tracks: (release?.tracklist ?? []).filter { $0.type_ == nil || $0.type_ == "track" }.map(\.title))
             }
         }
         .fullScreenCover(isPresented: $showingAddCopy, onDismiss: {
@@ -338,6 +350,14 @@ struct DettaglioView: View {
         }
         return ["Apple Music", "Spotify"].filter { listeningURLs[$0] != nil }
     }
+
+    #if DEBUG
+    private func identificatoreAscoltoDiProva(_ url: URL) -> String {
+        guard ProcessInfo.processInfo.arguments.contains("--ui-test-spotify-catalog"),
+              url.absoluteString == "https://open.spotify.com/album/FixtureSpotifyDeluxe" else { return "" }
+        return "spotify-linked-fixture-deluxe"
+    }
+    #endif
 
     @MainActor
     private func load() async {
@@ -727,9 +747,28 @@ struct NoteCopiaView: View {
 struct CollegaAscoltoView: View {
     let account: Int
     let release: Int
+    let title: String
+    let artist: String
+    let tracks: [String]
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.webAuthenticationSession) private var browser
     @State private var input = ""
     @State private var savedServices: Set<String> = []
+    @State private var spotifyToken: SpotifyCatalog.Token?
+    @State private var searchingSpotify = false
+    @State private var spotifyAlbums: [SpotifyCatalog.Album]?
+    @State private var spotifyError: SpotifyCatalog.Failure?
+    @State private var spotifyReplacement: URL?
+
+    private let spotify = SpotifyCatalog()
+
+    private var spotifyFixture: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--ui-test-spotify-catalog")
+        #else
+        false
+        #endif
+    }
 
     private var destination: (service: String, kind: String)? {
         guard let url = URLComponents(string: input.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -751,6 +790,18 @@ struct CollegaAscoltoView: View {
     var body: some View {
         NavigationStack {
             Form {
+                if spotifyFixture || SpotifyCatalog.clientID != nil {
+                    sezioneSpotify
+                } else {
+                    Section {
+                        Link(destination: SpotifyCatalog.webSearch(title: title, artist: artist)) {
+                            Label("Cerca album su Spotify", systemImage: "arrow.up.right")
+                                .frame(minHeight: 44)
+                        }
+                        .accessibilityIdentifier("spotify-search-external")
+                    }
+                    .listRowBackground(carta)
+                }
                 Section("Collegamento") {
                     TextField("", text: $input,
                               prompt: Text("Incolla il link condiviso").foregroundColor(inchiostro.opacity(0.72)),
@@ -771,9 +822,7 @@ struct CollegaAscoltoView: View {
                 Section {
                     Button("Salva collegamento") {
                         guard let destination else { return }
-                        let key = "listening.\(account).\(release).\(destination.service)"
-                        UserDefaults.standard.set(input.trimmingCharacters(in: .whitespacesAndNewlines), forKey: key)
-                        dismiss()
+                        salva(input.trimmingCharacters(in: .whitespacesAndNewlines), servizio: destination.service)
                     }
                     .disabled(destination == nil)
                 }
@@ -801,11 +850,281 @@ struct CollegaAscoltoView: View {
             .navigationTitle("Collega ascolto")
             .modifier(BarraNavigazioneCarta())
             .navigationBarTitleDisplayMode(.inline)
+            .task(id: searchingSpotify) {
+                guard searchingSpotify else { return }
+                await cercaSpotify()
+            }
+            .alert("Spotify non disponibile", isPresented: Binding(
+                get: { spotifyError != nil }, set: { if !$0 { spotifyError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(spotifyError?.message ?? "Impossibile caricare i dati da Spotify. Riprova.")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Chiudi") { dismiss() }
                 }
             }
+        }
+    }
+
+    private var sezioneSpotify: some View {
+        Section {
+            Button {
+                searchingSpotify = true
+            } label: {
+                Label("Cerca album su Spotify", systemImage: "magnifyingglass")
+                    .frame(minHeight: 44)
+            }
+            .disabled(searchingSpotify)
+            .accessibilityIdentifier("spotify-search-albums")
+            if searchingSpotify {
+                CaricamentoVinile(titolo: "Ricerca su Spotify")
+            }
+            if let spotifyAlbums {
+                if spotifyAlbums.isEmpty {
+                    Text("Nessun album trovato su Spotify.").font(.subheadline).foregroundStyle(secondario)
+                }
+                ForEach(spotifyAlbums) { album in
+                    NavigationLink {
+                        VersioneSpotifyView(album: album, titoloDiscogs: title, scalettaDiscogs: tracks,
+                                            carica: { try await tracceSpotify(album) }) {
+                            collegaSpotify(album.url)
+                        }
+                        .alert("Sostituire il collegamento Spotify?", isPresented: Binding(
+                            get: { spotifyReplacement != nil }, set: { if !$0 { spotifyReplacement = nil } }
+                        )) {
+                            Button("Sostituisci") {
+                                if let spotifyReplacement { salva(spotifyReplacement.absoluteString, servizio: "Spotify") }
+                            }
+                            Button("Annulla", role: .cancel) {}
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(album.name).font(.headline).foregroundStyle(inchiostro)
+                            Text(album.artist).font(.subheadline).foregroundStyle(secondario)
+                            Group {
+                                if let year = album.year { Text("\(year) · \(album.total_tracks) brani") }
+                                else { Text("\(album.total_tracks) brani") }
+                            }
+                            .font(.footnote).foregroundStyle(secondario)
+                        }
+                        .frame(minHeight: 44, alignment: .leading)
+                    }
+                    .accessibilityIdentifier("spotify-candidate-\(album.id)")
+                }
+            }
+        } header: {
+            MarchioSpotify()
+        }
+        .listRowBackground(carta)
+    }
+
+    private func cercaSpotify() async {
+        defer { searchingSpotify = false }
+        do {
+            #if DEBUG
+            if spotifyFixture {
+                let conteggio = fixtureTracks.count
+                spotifyAlbums = [
+                    .init(id: "FixtureSpotifyBase", name: title, artists: [.init(name: artist)],
+                          release_date: "1963", total_tracks: conteggio),
+                    .init(id: "FixtureSpotifyDeluxe", name: "\(title) (Deluxe)", artists: [.init(name: artist)],
+                          release_date: "2025", total_tracks: conteggio + 1)
+                ]
+                return
+            }
+            #endif
+            let token = try await tokenSpotify()
+            let albums = try await spotify.albums(title: title, artist: artist, token: token)
+            try Task.checkCancellation()
+            spotifyAlbums = albums
+        } catch {
+            if error is CancellationError || Task.isCancelled || DiscogsOAuth.isCancelled(error) { return }
+            let failure = error as? SpotifyCatalog.Failure ?? .invalidResponse
+            if failure == .unauthorized { spotifyToken = nil }
+            spotifyError = failure
+        }
+    }
+
+    private func tracceSpotify(_ album: SpotifyCatalog.Album) async throws -> [SpotifyCatalog.Track] {
+        #if DEBUG
+        if spotifyFixture {
+            let base = fixtureTracks
+            return album.id == "FixtureSpotifyBase" ? base : base + [.init(name: "Bonus Take", explicit: false, duration_ms: 215_000)]
+        }
+        #endif
+        do {
+            let token = try await tokenSpotify()
+            return try await spotify.tracks(album: album, token: token)
+        } catch SpotifyCatalog.Failure.unauthorized {
+            spotifyToken = nil
+            throw SpotifyCatalog.Failure.unauthorized
+        }
+    }
+
+    #if DEBUG
+    private var fixtureTracks: [SpotifyCatalog.Track] {
+        (tracks.isEmpty ? ["Chitlins Con Carne", "Midnight Blue"] : tracks)
+            .map { .init(name: $0, explicit: false, duration_ms: 240_000) }
+    }
+    #endif
+
+    private func tokenSpotify() async throws -> SpotifyCatalog.Token {
+        if let spotifyToken, spotifyToken.isValid { return spotifyToken }
+        guard let clientID = SpotifyCatalog.clientID else { throw SpotifyCatalog.Failure.invalidResponse }
+        let login = try SpotifyCatalog.Login(clientID: clientID)
+        let callback = try await browser.authenticate(using: login.authorizationURL,
+                                                     callbackURLScheme: SpotifyCatalog.Login.callbackScheme,
+                                                     preferredBrowserSession: .ephemeral)
+        let token = try await spotify.token(for: login, callback: callback)
+        try Task.checkCancellation()
+        spotifyToken = token
+        return token
+    }
+
+    private func collegaSpotify(_ url: URL) {
+        let attuale = UserDefaults.standard.string(forKey: "listening.\(account).\(release).Spotify")
+        if let attuale, attuale != url.absoluteString { spotifyReplacement = url }
+        else { salva(url.absoluteString, servizio: "Spotify") }
+    }
+
+    private func salva(_ valore: String, servizio: String) {
+        UserDefaults.standard.set(valore, forKey: "listening.\(account).\(release).\(servizio)")
+        dismiss()
+    }
+}
+
+private struct MarchioSpotify: View {
+    var body: some View {
+        Image("MarchioSpotify").resizable().scaledToFit().frame(width: 84)
+            .padding(.vertical, 10)
+            .accessibilityLabel("Spotify")
+    }
+}
+
+private struct VersioneSpotifyView: View {
+    let album: SpotifyCatalog.Album
+    let titoloDiscogs: String
+    let scalettaDiscogs: [String]
+    let carica: () async throws -> [SpotifyCatalog.Track]
+    let collega: () -> Void
+
+    @State private var scalettaSpotify: [SpotifyCatalog.Track]?
+    @State private var retry = 0
+    @State private var errore: SpotifyCatalog.Failure?
+    @State private var mostraErrore = false
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(album.name).font(.headline)
+                    Text(album.artist).font(.subheadline).foregroundStyle(secondario)
+                    if let year = album.year { Text(year).font(.footnote).foregroundStyle(secondario) }
+                }
+                LabeledContent("Scaletta Spotify", value: "\(album.total_tracks)")
+                if !scalettaDiscogs.isEmpty {
+                    LabeledContent("Scaletta Discogs", value: "\(scalettaDiscogs.count)")
+                } else {
+                    Text("Scaletta Discogs non disponibile.").font(.footnote).foregroundStyle(secondario)
+                }
+                if let scalettaSpotify, !scalettaDiscogs.isEmpty,
+                   scalettaSpotify.map({ titoloNormalizzato($0.name) }) != scalettaDiscogs.map(titoloNormalizzato) {
+                    Text("La scaletta Spotify è diversa da quella Discogs.")
+                        .font(.subheadline).foregroundStyle(secondario)
+                        .accessibilityIdentifier("spotify-variant-different")
+                }
+            } header: {
+                MarchioSpotify()
+            }
+            .listRowBackground(carta)
+            Section {
+                Button("Collega questo album", action: collega)
+                    .frame(minHeight: 44)
+                    .disabled(scalettaSpotify?.isEmpty != false)
+                    .accessibilityIdentifier("spotify-connect-album")
+                Link("Apri in Spotify", destination: album.url)
+                    .frame(minHeight: 44)
+            }
+            .listRowBackground(carta)
+            Section("Scaletta Spotify") {
+                if let scalettaSpotify {
+                    if scalettaSpotify.isEmpty {
+                        Text("Scaletta Spotify non disponibile.").foregroundStyle(secondario)
+                    }
+                    ForEach(Array(scalettaSpotify.enumerated()), id: \.offset) { _, brano in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(brano.name)
+                            if brano.explicit {
+                                Image(systemName: "e.square").foregroundStyle(secondario)
+                                    .accessibilityLabel("Contenuto esplicito")
+                            }
+                            Spacer(minLength: 4)
+                            if let millisecondi = brano.duration_ms, millisecondi > 0 {
+                                Text(Duration.milliseconds(millisecondi).formatted(.time(pattern: .minuteSecond)))
+                                    .font(.footnote).foregroundStyle(secondario).monospacedDigit()
+                            }
+                        }
+                    }
+                } else if errore != nil {
+                    Button("Riprova") {
+                        errore = nil
+                        retry += 1
+                    }
+                        .frame(minHeight: 44)
+                } else {
+                    CaricamentoVinile(titolo: "Ricerca su Spotify")
+                }
+            }
+            .listRowBackground(carta)
+            if !scalettaDiscogs.isEmpty {
+                Section("Scaletta Discogs") {
+                    Text(titoloDiscogs).font(.headline)
+                    ForEach(Array(scalettaDiscogs.enumerated()), id: \.offset) { _, titolo in Text(titolo) }
+                }
+                .listRowBackground(carta)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(carta.ignoresSafeArea())
+        .foregroundStyle(inchiostro)
+        .navigationTitle("Versione Spotify")
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(BarraNavigazioneCarta())
+        .task(id: retry) {
+            guard scalettaSpotify == nil else { return }
+            do {
+                let scaletta = try await carica()
+                try Task.checkCancellation()
+                scalettaSpotify = scaletta
+            } catch {
+                if Task.isCancelled { return }
+                errore = error as? SpotifyCatalog.Failure ?? .invalidResponse
+                mostraErrore = !(error is CancellationError) && !DiscogsOAuth.isCancelled(error)
+            }
+        }
+        .alert("Spotify non disponibile", isPresented: $mostraErrore) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errore?.message ?? "Impossibile caricare i dati da Spotify. Riprova.")
+        }
+    }
+
+    private func titoloNormalizzato(_ titolo: String) -> String {
+        titolo.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: " ")
+    }
+}
+
+private extension SpotifyCatalog.Failure {
+    var message: LocalizedStringKey {
+        switch self {
+        case .accessDenied: "L’accesso a Spotify è riservato agli utenti autorizzati."
+        case .rateLimited: "Spotify ha ricevuto troppe richieste. Riprova tra poco."
+        case .unauthorized: "L’accesso a Spotify è scaduto. Accedi di nuovo."
+        case .invalidResponse: "Impossibile caricare i dati da Spotify. Riprova."
         }
     }
 }
