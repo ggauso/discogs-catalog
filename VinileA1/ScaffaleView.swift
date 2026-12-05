@@ -15,7 +15,7 @@ struct ScaffaleView: View {
 
     private var posizione: CGFloat { anteprima ?? posizioneFissa }
     private var posizioneFissa: CGFloat { giro ?? CGFloat(indice) }
-    private var circolare: Bool { dischi.count > 25 }
+    private var circolare: Bool { dischi.count > CilindroScaffale.capacita }
     private var inPrimoPiano: Int { indiceVisibile(posizione) }
     private var aperto: Bool { mostraCopertine || dischi.count == 1 }
     private var animazione: Animation? { riduci ? nil : .easeInOut(duration: 0.30) }
@@ -172,17 +172,21 @@ struct ScaffaleView: View {
 }
 
 private struct CilindroScaffale {
+    private static let passoMinimo: CGFloat = 0.082
+    private static let arcoVisibile: CGFloat = 1.24
+    static var capacita: Int { Int(ceil(2 * arcoVisibile / passoMinimo)) }
+
     let larghezza: CGFloat
     let riduci: Bool
 
     var raggio: CGFloat { max(1, larghezza * 0.69) }
     var camera: CGFloat { max(1, larghezza * 0.79) }
-    var passoAngolare: CGFloat { (35 / raggio).clamped(to: 0.105...0.22) }
+    var passoAngolare: CGFloat { (20 / raggio).clamped(to: Self.passoMinimo...0.22) }
     var passoDorso: CGFloat { raggio * passoAngolare }
-    var spessore: CGFloat { max(1, min(38, passoDorso - 2)) }
+    var spessore: CGFloat { max(1, min(14, passoDorso * 0.68)) }
 
     func posti(intornoA posizione: CGFloat, quantita: Int, circolare: Bool) -> Range<Int> {
-        let margine = Int(ceil(1.27 / passoAngolare)) + 1
+        let margine = Int(ceil(Self.arcoVisibile / passoAngolare)) + 1
         let centro = Int(posizione.rounded())
         if circolare { return (centro - margine)..<(centro + margine + 1) }
         return max(0, centro - margine)..<min(quantita, centro + margine + 1)
@@ -196,7 +200,7 @@ private struct CilindroScaffale {
 
     func visibilita(delta: CGFloat) -> CGFloat {
         if riduci { return abs(ascissa(delta: delta)) < larghezza / 2 ? 1 : 0 }
-        return ((1.24 - abs(delta * passoAngolare)) / 0.19).clamped(to: 0...1)
+        return ((Self.arcoVisibile - abs(delta * passoAngolare)) / 0.19).clamped(to: 0...1)
     }
 }
 
@@ -250,7 +254,7 @@ private struct ScenaScaffale: View, Animatable {
                     .overlay { Color.black.opacity(proiezione.ombraDorso) }
                     .overlay {
                         if selezionata {
-                            Rectangle().strokeBorder(ciliegia, lineWidth: 1.5)
+                            Rectangle().strokeBorder(ciliegia, lineWidth: 1)
                         }
                     }
                     .scaleEffect(x: proiezione.scalaDorso, y: 1)
@@ -361,10 +365,10 @@ private struct DorsoScaffale: View {
             ZStack {
                 Self.carte[Int(variante)]
                 CopertinaScaffale(disco: disco, dorso: true)
-                LinearGradient(colors: [.white.opacity(0.15), .clear, .black.opacity(0.45)],
+                LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.25)],
                                startPoint: .leading, endPoint: .trailing)
                 Text(disco.title)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 7, weight: .medium))
                     .lineLimit(1)
                     .frame(width: max(1, geometry.size.height - 16), alignment: .leading)
                     .rotationEffect(.degrees(-90))
